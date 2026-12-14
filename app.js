@@ -1,6 +1,6 @@
 (function(){
 "use strict";
-const VERSION = "1.0.0";
+const VERSION = "1.1.0";
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? "").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 const LS = {
@@ -87,7 +87,7 @@ function show(v){ view=v; ["workout","history","weight","settings"].forEach(x=>$
   document.querySelectorAll(".nav button").forEach(b=>{ if(b.dataset.view===v) b.setAttribute("aria-current","page"); else b.removeAttribute("aria-current"); });
   $("title").textContent={workout:"יומן אימונים",history:"היסטוריה",weight:"משקל גוף",settings:"הגדרות"}[v];
   render(); window.scrollTo(0,0); }
-function render(){ ({workout:renderWorkout,history:renderHistory,weight:renderWeight,settings:renderSettings})[view](); renderSyncPill(); }
+function render(){ ({workout:renderWorkout,history:renderHistory,weight:renderWeight,settings:renderSettings})[view](); renderSyncPill(); document.querySelectorAll(".stp input").forEach(fitInput); }
 
 function renderWorkout(){
   ensureDraft();
@@ -110,7 +110,7 @@ function renderWorkout(){
     const one=!weighted(id);
     h+=`<article class="ex${complete?" complete":""}" id="ex-${sl.slot}">
       <div class="ex-head"><h3>${esc(def.n)}${tag}${def.uni?`<span class="badge">לכל צד</span>`:""}</h3>${(sl.alts.length||sl.home!==sl.main)?`<button type="button" class="swap" data-swap="${sl.slot}">החלף</button>`:""}</div>
-      <div class="target"><b class="num">${sl.sets} × ${lo}–${hi}${def.u==="sec"?" שנ׳":""}</b>${sl.rest?` · מנוחה ${fmtT(sl.rest)}`:""}${sl.optional?" · אופציונלי":""} · <span class="num">${i+1}/${w.slots.length}</span></div>
+      <div class="target"><b class="num">${sl.sets} × ${lo}–${hi}${def.u==="sec"?" שנ׳":""}</b>${sl.rest?` · מנוחה ${fmtT(sl.rest)} <button type="button" class="rest-btn" data-start="${sl.slot}">▶ התחל</button>`:""}${sl.optional?" · אופציונלי":""} · <span class="num">${i+1}/${w.slots.length}</span></div>
       <div class="prev">${a.last?`<span>פעם קודמת (${fmtDate(a.last.s.date)}):</span><span class="log">${esc(setsLog(a.last.e.sets,id))}</span>`:""}<span class="pill ${a.kind}">${esc(a.text)}</span></div>
       ${ef.map(t=>`<div class="focus"><b>דגש:</b> ${esc(t)}</div>`).join("")}
       <div class="sets">${st.sets.map((s,j)=>`<div class="set${s.done?" done":""}${one?" onecol":""}">
@@ -147,7 +147,8 @@ $("view-workout").addEventListener("click",e=>{
     if(s.done){ if(num(s.r)==null){s.done=false;return toast("מלא חזרות קודם")}
       if(weighted(st.id)&&num(s.w)==null){s.done=false;return toast("מלא משקל קודם")}
       const nx=st.sets[i+1]; if(nx&&!nx.done&&weighted(st.id)&&nx.w==null) nx.w=s.w;
-      if(sl.rest) startTimer(sl.rest); keepAwake(); askNotify(); }
+      if(cyc&&cyc.slot===t.dataset.done){ if(cyc.phase==="work") nextPhase(); }
+      else if(sl.rest) startTimer(sl.rest,"מנוחה"); keepAwake(); askNotify(); }
     saveDraft(); return render(); }
   if(t.dataset.add){ const st=draft.ex[t.dataset.add], l=st.sets[st.sets.length-1]||{}; st.sets.push({w:l.w??null,r:l.r??null,done:false}); saveDraft(); return render(); }
   if(t.dataset.rm){ draft.ex[t.dataset.rm].sets.pop(); saveDraft(); return render(); }
@@ -163,7 +164,10 @@ $("view-workout").addEventListener("input",e=>{
 });
 /* a changed weight becomes the base for the not-yet-done sets after it */
 function carryWeight(slot,i){ const sets=draft.ex[slot].sets; for(let j=i+1;j<sets.length;j++){ if(sets[j].done) continue; sets[j].w=sets[i].w; refreshInput(slot,j,"w",fmtW(sets[j].w)); } }
-function refreshInput(slot,i,f,v){ const el=document.querySelector(`input[data-slot="${slot}"][data-i="${i}"][data-f="${f}"]`); if(el) el.value=v??""; }
+function fitInput(el){ const n=String(el.value).length; el.style.fontSize=n>=6?"13px":n>=5?"15px":""; }
+function refreshInput(slot,i,f,v){ const el=document.querySelector(`input[data-slot="${slot}"][data-i="${i}"][data-f="${f}"]`); if(el){ el.value=v??""; fitInput(el); } }
+document.addEventListener("input",e=>{ if(e.target.matches&&e.target.matches(".stp input")) fitInput(e.target); });
+document.addEventListener("click",e=>{ const b=e.target.closest&&e.target.closest(".rest-btn"); if(b&&draft){ startCycle(b.dataset.start); keepAwake(); askNotify(); } });
 function hasProgress(){ return draft && Object.values(draft.ex).some(st=>st.sets.some(s=>s.done)); }
 
 /* ---------- sheets ---------- */
@@ -213,27 +217,42 @@ function saveSession(bw){
 }
 
 /* ---------------- rest timer ---------------- */
-let tEnd=0,tTotal=0,tInt=null,tFired=false;
-function startTimer(sec){ tTotal=sec; tEnd=Date.now()+sec*1000; tFired=false; $("timer").hidden=false; $("timer").classList.remove("over"); clearInterval(tInt); tInt=setInterval(tick,250); tick(); unlockAudio(); }
-function stopTimer(){ clearInterval(tInt); tInt=null; $("timer").hidden=true; }
+let tEnd=0,tTotal=0,tInt=null,tFired=false,cyc=null;
+const workSec=()=>settings.work||35;
+function startCycle(slot){
+  const st=draft.ex[slot], sl=W(draft.workout).slots.find(x=>x.slot===slot); if(!st||!sl) return;
+  let i=st.sets.findIndex(x=>!x.done); if(i<0) i=st.sets.length;
+  cyc={slot,set:i,n:Math.max(st.sets.length,i+1),phase:"work",rest:sl.rest||90,name:(EX[st.id]||{}).name||""};
+  startTimer(workSec(),`סט ${i+1} · עבודה`,"work");
+}
+function nextPhase(){
+  if(!cyc){ stopTimer(); return; }
+  if(cyc.phase==="work"){
+    if(cyc.set+1>=cyc.n){ const c=cyc; cyc=null; startTimer(c.rest,"מנוחה · לתרגיל הבא"); return; }
+    cyc.phase="rest"; startTimer(cyc.rest,`מנוחה · הבא סט ${cyc.set+2}`,"rest");
+  } else { cyc.set++; cyc.phase="work"; startTimer(workSec(),`סט ${cyc.set+1} · עבודה`,"work"); }
+}
+function startTimer(sec,label="מנוחה",mode=""){ $("t-label").textContent=label; $("timer").dataset.mode=mode; tTotal=sec; tEnd=Date.now()+sec*1000; tFired=false; $("timer").hidden=false; $("timer").classList.remove("over"); clearInterval(tInt); tInt=setInterval(tick,250); tick(); unlockAudio(); }
+function stopTimer(){ clearInterval(tInt); tInt=null; cyc=null; $("timer").hidden=true; }
 function tick(){
   const left=(tEnd-Date.now())/1000;
   $("t-val").textContent= left>=0?fmtT(left):"+"+fmtT(-left);
   $("t-fill").style.width=Math.min(100,Math.max(0,100*(1-left/tTotal)))+"%";
-  if(left<=0&&!tFired){ tFired=true; $("timer").classList.add("over"); alertDone(); }
+  if(left<=0&&!tFired){ tFired=true; if(cyc){ alertDone(cyc.phase==="work"?"מנוחה":"לסט הבא"); return nextPhase(); } $("timer").classList.add("over"); alertDone(); }
   if(left<-90) stopTimer();
 }
 $("t-minus").onclick=()=>{tEnd-=15000;tTotal=Math.max(15,tTotal-15);tick()};
 $("t-plus").onclick=()=>{tEnd+=15000;tTotal+=15;if(tFired&&tEnd>Date.now()){tFired=false;$("timer").classList.remove("over")}tick()};
-$("t-skip").onclick=stopTimer;
+$("t-skip").onclick=()=>cyc?nextPhase():stopTimer();
+$("t-stop").onclick=stopTimer;
 let actx=null;
 function unlockAudio(){ try{ if(!actx){const C=window.AudioContext||window.webkitAudioContext; if(C) actx=new C();} if(actx&&actx.state==="suspended") actx.resume(); }catch(e){} }
 function beep(){ try{ if(!actx) return; [0,0.25,0.5].forEach(d=>{const o=actx.createOscillator(),g=actx.createGain();o.frequency.value=880;o.connect(g);g.connect(actx.destination);const t=actx.currentTime+d;g.gain.setValueAtTime(0.0001,t);g.gain.exponentialRampToValueAtTime(0.4,t+0.02);g.gain.exponentialRampToValueAtTime(0.0001,t+0.18);o.start(t);o.stop(t+0.2)}); }catch(e){} }
-function alertDone(){
+function alertDone(msg){
   try{ navigator.vibrate && navigator.vibrate([300,150,300,150,300]); }catch(e){}
   beep();
   if(document.hidden && "Notification" in window && Notification.permission==="granted" && navigator.serviceWorker){
-    navigator.serviceWorker.ready.then(r=>r.showNotification("המנוחה נגמרה",{body:"לסט הבא",tag:"rest",renotify:true,vibrate:[300,150,300],icon:"icons/icon-192.png"})).catch(()=>{});
+    navigator.serviceWorker.ready.then(r=>r.showNotification(msg||"המנוחה נגמרה",{body:msg?"":"לסט הבא",tag:"rest",renotify:true,vibrate:[300,150,300],icon:"icons/icon-192.png"})).catch(()=>{});
   }
 }
 let asked=false;
@@ -321,6 +340,7 @@ function renderSettings(){
     <label class="field">קוד גישה<input type="text" id="s-token" value="${esc(settings.token)}" dir="ltr" autocomplete="off"></label>
     <div class="btnrow"><button type="button" class="primary" id="s-save">שמור וסנכרן</button></div>
     <p class="note" id="s-status">${settings.lastSync?`סנכרון אחרון: ${new Date(settings.lastSync).toLocaleString("he-IL")}`:"עוד לא סונכרן"}${dirty.size?` · ${dirty.size} ממתינים לסנכרון`:""}</p></div>
+   <div class="card stack"><h3>טיימר</h3><label class="field">זמן עבודה לסט (שניות)<input type="text" inputmode="numeric" id="s-work" value="${workSec()}" dir="ltr"></label><p class="note">"▶ התחל" ליד תרגיל מריץ עבודה, מנוחה, עבודה עד סוף הסטים. ✓ בזמן העבודה עובר מיד למנוחה.</p></div>
    <div class="card stack"><h3>התראות</h3><p class="note">רטט וצליל כשהמנוחה נגמרת. התראה מופיעה גם אם יצאת מהאפליקציה לרגע.</p>
     <button type="button" class="secondary" id="s-notify">אפשר התראות</button></div>
    <div class="card stack"><h3>גיבוי</h3>
@@ -372,3 +392,5 @@ show("workout");
 sync();
 if("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(()=>{});
 })();
+
+document.addEventListener("change",e=>{ if(e.target.id==="s-work"){ const v=Math.round(+e.target.value); if(v>=5&&v<=300){ settings.work=v; persist(); toast("נשמר"); } else e.target.value=workSec(); } });

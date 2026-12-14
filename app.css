@@ -76,12 +76,12 @@ details[open] summary::before{transform:rotate(-90deg)}
 
 /* set rows with steppers */
 .sets{display:flex;flex-direction:column;gap:8px}
-.set{display:grid;grid-template-columns:22px 1fr 1fr 48px;gap:8px;align-items:center}
-.set.onecol{grid-template-columns:22px 1fr 48px}
+.set{display:grid;grid-template-columns:16px 1fr 1fr 42px;gap:6px;align-items:center}
+.set.onecol{grid-template-columns:16px 1fr 42px}
 .set .idx{color:var(--muted);font-size:13px;text-align:center;font-variant-numeric:tabular-nums}
 .set.done .idx{color:var(--up);font-weight:600}
 .stp{display:flex;align-items:stretch;direction:ltr;border:1px solid var(--line);border-radius:10px;overflow:hidden;background:var(--sunken);min-width:0}
-.stp button{border:0;background:transparent;width:40px;min-height:44px;font-size:20px;line-height:1;color:var(--accent);flex:0 0 auto}
+.stp button{border:0;background:transparent;width:32px;min-height:44px;font-size:20px;line-height:1;color:var(--accent);flex:0 0 auto}
 .stp button:active{background:var(--accent-soft)}
 .stp label{flex:1;min-width:0;display:flex;flex-direction:column;align-items:center;justify-content:center}
 .stp input{width:100%;min-width:0;border:0;background:transparent;text-align:center;font:inherit;font-size:18px;font-weight:600;font-variant-numeric:tabular-nums;color:var(--ink);padding:0}
@@ -153,3 +153,10 @@ svg.chart{width:100%;height:auto;display:block;direction:ltr}
 .toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(var(--navh) + 70px + env(safe-area-inset-bottom));background:var(--ink);color:var(--bg);padding:9px 16px;border-radius:999px;font-size:14px;z-index:30;opacity:0;pointer-events:none;transition:opacity .2s}
 .toast.show{opacity:1}
 @media (prefers-reduced-motion: reduce){*{transition:none!important}}
+
+.rest-btn{border:1px solid var(--line);background:var(--surface);color:var(--accent);border-radius:999px;padding:2px 9px;font:inherit;font-size:12.5px}
+.timer[data-mode=work]{background:var(--accent);color:var(--accent-ink)}
+.timer .tcenter{flex:1;min-width:0}
+.tbtn{min-width:44px}
+.timer .tcenter{flex-direction:column;align-items:center;gap:0}
+.timer .tlabel{white-space:nowrap;font-size:12px}
