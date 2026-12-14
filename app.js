@@ -1,6 +1,6 @@
 (function(){
 "use strict";
-const VERSION = "1.1.0";
+const VERSION = "1.1.1";
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? "").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 const LS = {
@@ -390,7 +390,11 @@ document.querySelector(".nav").addEventListener("click",e=>{ const b=e.target.cl
 if(location.hash.startsWith("#setup=")){ try{ const [u,t]=decodeURIComponent(location.hash.slice(7)).split("|"); settings.syncUrl=u||""; settings.token=t||""; persist(); history.replaceState(null,"",location.pathname); toast("הסנכרון הוגדר"); }catch(e){} }
 show("workout");
 sync();
-if("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(()=>{});
+if("serviceWorker" in navigator){
+  const hadCtl=!!navigator.serviceWorker.controller; let reloaded=false;
+  navigator.serviceWorker.addEventListener("controllerchange",()=>{ if(hadCtl&&!reloaded&&!hasProgress()){ reloaded=true; location.reload(); } });
+  navigator.serviceWorker.register("sw.js",{updateViaCache:"none"}).then(r=>{ r.update(); document.addEventListener("visibilitychange",()=>{ if(!document.hidden) r.update(); }); }).catch(()=>{});
+}
 })();
 
 document.addEventListener("change",e=>{ if(e.target.id==="s-work"){ const v=Math.round(+e.target.value); if(v>=5&&v<=300){ settings.work=v; persist(); toast("נשמר"); } else e.target.value=workSec(); } });
