@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>יומן אימונים</title>
+<meta name="theme-color" content="#111416">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Secular+One&family=IBM+Plex+Sans+Hebrew:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<div class="app">
+  <header class="top">
+    <h1 id="title">יומן אימונים</h1>
+    <span class="sync" id="sync-pill" hidden></span>
+  </header>
+
+  <main id="view-workout" class="view"></main>
+  <main id="view-history" class="view" hidden></main>
+  <main id="view-weight" class="view" hidden></main>
+  <main id="view-settings" class="view" hidden></main>
+</div>
+
+<div class="timer" id="timer" hidden>
+  <div class="timer-in">
+    <button type="button" class="tbtn" id="t-minus" dir="ltr" aria-label="פחות 15 שניות">−15</button>
+    <div class="tcenter"><span class="tlabel">מנוחה</span><span class="tval num" id="t-val">0:00</span></div>
+    <button type="button" class="tbtn" id="t-plus" dir="ltr" aria-label="עוד 15 שניות">+15</button>
+    <button type="button" class="tbtn skip" id="t-skip">דלג</button>
+  </div>
+  <div class="tbar"><span id="t-fill"></span></div>
+</div>
+
+<nav class="nav" aria-label="ניווט">
+  <button type="button" data-view="workout" aria-current="page"><span class="ico">●</span>אימון</button>
+  <button type="button" data-view="history"><span class="ico">≡</span>היסטוריה</button>
+  <button type="button" data-view="weight"><span class="ico">⚖</span>משקל</button>
+  <button type="button" data-view="settings"><span class="ico">⚙</span>הגדרות</button>
+</nav>
+
+<div class="sheet-bg" id="sheet-bg" hidden></div>
+<div class="sheet" id="sheet" role="dialog" aria-modal="true" hidden></div>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script src="data.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
