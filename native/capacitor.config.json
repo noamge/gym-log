@@ -1,0 +1,7 @@
+{
+  "appId": "com.noamge.gymlog",
+  "appName": "אימונים",
+  "webDir": "www",
+  "server": { "url": "https://noamge.github.io/gym-log/", "androidScheme": "https", "allowNavigation": ["noamge.github.io","script.google.com","*.googleusercontent.com"] },
+  "android": { "backgroundColor": "#eef0ee" }
+}

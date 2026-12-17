@@ -1,6 +1,6 @@
 (function(){
 "use strict";
-const VERSION = "1.2.0";
+const VERSION = "1.3.0";
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? "").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 const LS = {
@@ -226,29 +226,30 @@ function startCycle(slot){
   cyc={slot,set:i,n:Math.max(st.sets.length,i+1),phase:"work",rest:sl.rest||90};
   startTimer(workSec(),"work"); scrollToActive();
 }
-function nextPhase(){
+function nextPhase(auto){
+  const base=auto?tEnd:Date.now();   // automatic changes chain on the planned end, so a late wake-up doesn't stretch the plan
   if(!cyc){ stopTimer(); return; }
   if(cyc.phase==="work"){
-    if(cyc.set+1>=cyc.n){ const c=cyc; cyc=null; startTimer(c.rest,"rest",{info:`${exName(c.slot)} · לתרגיל הבא`}); return; }
-    cyc.phase="rest"; startTimer(cyc.rest,"rest"); scrollToActive();
-  } else { cyc.set++; cyc.phase="work"; startTimer(workSec(),"work"); scrollToActive(); }
+    if(cyc.set+1>=cyc.n){ const c=cyc; cyc=null; startTimer(c.rest,"rest",{info:`${exName(c.slot)} · לתרגיל הבא`},base); return; }
+    cyc.phase="rest"; startTimer(cyc.rest,"rest",{},base); scrollToActive();
+  } else { cyc.set++; cyc.phase="work"; startTimer(workSec(),"work",{},base); scrollToActive(); }
 }
-function timerText(mode){
-  if(cyc){
-    const nm=exName(cyc.slot);
-    return mode==="work"?{phase:"עבודה",info:`${nm} · סט ${cyc.set+1}/${cyc.n}`,main:"✓ סיימתי סט"}
-                        :{phase:"מנוחה",info:`הבא: ${nm} · סט ${cyc.set+2}/${cyc.n}`,main:"▶ התחל סט"};
+function timerText(mode,c=cyc){
+  if(c){
+    const nm=exName(c.slot);
+    return mode==="work"?{phase:"עבודה",info:`${nm} · סט ${c.set+1}/${c.n}`,main:"✓ סיימתי סט"}
+                        :{phase:"מנוחה",info:`הבא: ${nm} · סט ${c.set+2}/${c.n}`,main:"▶ התחל סט"};
   }
   return {phase:"מנוחה",info:"",main:"דלג"};
 }
-function startTimer(sec,mode="rest",over={}){
-  tLabel=Object.assign(timerText(mode),over); tTotal=sec; tEnd=Date.now()+sec*1000; tFired=false; tPaused=null; tLastBeep=-1;
+function startTimer(sec,mode="rest",over={},base){
+  tLabel=Object.assign(timerText(mode),over); tTotal=sec; tEnd=(base||Date.now())+sec*1000; tFired=false; tPaused=null; tLastBeep=-1;
   const T=$("timer"); T.dataset.mode=mode; T.hidden=false; T.classList.remove("over","paused");
   $("t-phase").textContent=tLabel.phase; $("t-info").textContent=tLabel.info; $("t-main").textContent=tLabel.main; $("t-pause").textContent="⏸";
   document.body.classList.add("has-timer");
-  clearInterval(tInt); tInt=setInterval(tick,250); tick(); unlockAudio(); markActive(); notifyTimer(false);
+  clearInterval(tInt); tInt=setInterval(tick,250); tick(); unlockAudio(); markActive(); notifyTimer(false); nativeSync();
 }
-function stopTimer(){ clearInterval(tInt); tInt=null; cyc=null; tPaused=null; $("timer").hidden=true; document.body.classList.remove("has-timer"); markActive(); clearTimerNote(); }
+function stopTimer(){ clearInterval(tInt); tInt=null; cyc=null; tPaused=null; $("timer").hidden=true; document.body.classList.remove("has-timer"); markActive(); clearTimerNote(); nativeSync(); }
 function leftSec(){ return tPaused!=null?tPaused:(tEnd-Date.now())/1000; }
 function tick(){
   const left=leftSec();
@@ -258,14 +259,14 @@ function tick(){
   const whole=Math.ceil(left);
   if(tPaused==null && whole>=1 && whole<=3 && whole!==tLastBeep){ tLastBeep=whole; tickBeep(); }
   if(left<=0&&!tFired&&tPaused==null){ tFired=true;
-    if(cyc){ const was=cyc.phase; alertDone(was==="work"?"מנוחה":`סט ${cyc.set+2} – לעבודה`); nextPhase(); if(document.hidden) notifyTimer(true); return; }
+    if(cyc){ const was=cyc.phase; alertDone(was==="work"?"מנוחה":`סט ${cyc.set+2} – לעבודה`); nextPhase(true); if(document.hidden) notifyTimer(true); return; }
     $("timer").classList.add("over"); $("t-phase").textContent="נגמר"; $("t-main").textContent="סגור"; alertDone("המנוחה נגמרה"); }
   if(left<-90) stopTimer();
 }
 function adjust(sec){ if(tPaused!=null){ tPaused=Math.max(0,tPaused+sec); } else { tEnd+=sec*1000; } tTotal=Math.max(15,tTotal+sec);
-  if(tFired&&leftSec()>0){ tFired=false; $("timer").classList.remove("over"); $("t-phase").textContent=tLabel.phase; $("t-main").textContent=tLabel.main; } tick(); notifyTimer(false); }
+  if(tFired&&leftSec()>0){ tFired=false; $("timer").classList.remove("over"); $("t-phase").textContent=tLabel.phase; $("t-main").textContent=tLabel.main; } tick(); notifyTimer(false); nativeSync(); }
 function togglePause(){ if(tPaused==null){ tPaused=Math.max(0,leftSec()); $("timer").classList.add("paused"); $("t-pause").textContent="▶"; clearTimerNote(); }
-  else { tEnd=Date.now()+tPaused*1000; tPaused=null; $("timer").classList.remove("paused"); $("t-pause").textContent="⏸"; notifyTimer(false); } tick(); }
+  else { tEnd=Date.now()+tPaused*1000; tPaused=null; $("timer").classList.remove("paused"); $("t-pause").textContent="⏸"; notifyTimer(false); } tick(); nativeSync(); }
 function mainAction(){
   if(!cyc) return stopTimer();
   if(cyc.phase!=="work") return nextPhase();
@@ -283,9 +284,33 @@ $("t-info").onclick=scrollToActive;
 function markActive(){ document.querySelectorAll(".set.active").forEach(e=>e.classList.remove("active"));
   if(cyc){ const i=cyc.phase==="rest"?cyc.set+1:cyc.set; const b=document.querySelector(`.ok[data-done="${cyc.slot}"][data-i="${i}"]`); if(b) b.closest(".set").classList.add("active"); } }
 function scrollToActive(){ markActive(); const r=document.querySelector(".set.active"); if(r&&view==="workout") r.scrollIntoView({block:"center",behavior:"smooth"}); }
+/* Android app: the native side keeps the countdown in the notification shade and rings on time */
+const NT=(()=>{ try{ const C=window.Capacitor; return C&&C.isNativePlatform&&C.isNativePlatform()&&C.Plugins&&C.Plugins.GymTimer||null; }catch(e){ return null; } })();
+function buildPlan(){
+  if(!tInt||tPaused!=null||tFired&&!cyc) return [];
+  const out=[], mode=$("timer").dataset.mode;
+  let c=cyc?{...cyc}:null, end=tEnd, m=mode, lab=tLabel;
+  const mainOf=(m,c)=>c?(m==="work"?"סיימתי סט":"התחל סט"):"";
+  for(let k=0;k<40;k++){
+    let next=null, alert="המנוחה נגמרה";
+    if(c){
+      if(m==="work"){ if(c.set+1>=c.n){ next={m:"rest",c:null,sec:c.rest,lab:{phase:"מנוחה",info:`${exName(c.slot)} · לתרגיל הבא`}}; }
+                      else { const n2={...c,phase:"rest"}; next={m:"rest",c:n2,sec:c.rest,lab:timerText("rest",n2)}; }
+                      alert="מנוחה"; }
+      else { const n2={...c,set:c.set+1,phase:"work"}; next={m:"work",c:n2,sec:workSec(),lab:timerText("work",n2)}; alert=`סט ${c.set+2} – לעבודה`; }
+    }
+    out.push({endAt:Math.round(end),mode:m,title:lab.phase,body:lab.info||"",main:mainOf(m,c),alert});
+    if(!next) break;
+    end+=next.sec*1000; m=next.m; c=next.c; lab=next.lab;
+  }
+  return out;
+}
+function nativeSync(){ if(!NT) return; try{ const p=buildPlan(); (p.length?NT.schedule({phases:p}):NT.cancel()).catch(()=>{}); }catch(e){} }
+if(NT){ try{ NT.addListener("action",d=>{ const a=d&&d.action; if(a==="stop") stopTimer(); else if(!tInt) return; else if(a==="main") mainAction(); else if(a==="plus") adjust(15); }); }catch(e){} }
 /* notification-shade card: end time + actions (a web app can't show a live countdown there) */
 const clock=ms=>new Date(ms).toLocaleTimeString("he-IL",{hour:"2-digit",minute:"2-digit",second:"2-digit"});
 function notifyTimer(loud){
+  if(NT) return;
   if(!("Notification" in window)||Notification.permission!=="granted"||!navigator.serviceWorker||tPaused!=null) return;
   const mode=$("timer").dataset.mode, main=cyc?(cyc.phase==="work"?"סיימתי סט":"התחל סט"):"דלג";
   navigator.serviceWorker.ready.then(r=>r.showNotification(`${tLabel.phase} · עד ${clock(tEnd)}`,{
@@ -300,6 +325,7 @@ let actx=null;
 function unlockAudio(){ try{ if(!actx){const C=window.AudioContext||window.webkitAudioContext; if(C) actx=new C();} if(actx&&actx.state==="suspended") actx.resume(); }catch(e){} }
 function beep(){ try{ if(!actx) return; [0,0.25,0.5].forEach(d=>{const o=actx.createOscillator(),g=actx.createGain();o.frequency.value=880;o.connect(g);g.connect(actx.destination);const t=actx.currentTime+d;g.gain.setValueAtTime(0.0001,t);g.gain.exponentialRampToValueAtTime(0.4,t+0.02);g.gain.exponentialRampToValueAtTime(0.0001,t+0.18);o.start(t);o.stop(t+0.2)}); }catch(e){} }
 function alertDone(msg){
+  if(NT) return;   // the Android side rings
   try{ navigator.vibrate && navigator.vibrate([300,150,300,150,300]); }catch(e){}
   beep();
   if(document.hidden && "Notification" in window && Notification.permission==="granted" && navigator.serviceWorker){
@@ -400,7 +426,7 @@ function renderSettings(){
    <p class="note">גרסה ${VERSION}</p></div>`;
 }
 $("view-settings").addEventListener("click",e=>{
-  if(e.target.id==="s-save"){ settings.syncUrl=$("s-url").value.trim(); settings.token=$("s-token").value.trim(); persist(); sync(true); }
+  if(e.target.id==="s-save"){ let u=$("s-url").value.trim(), t=$("s-token").value.trim(); const k=u.indexOf("#setup="); if(k>=0){ const [a,b]=decodeURIComponent(u.slice(k+7)).split("|"); u=a||""; t=b||t; } settings.syncUrl=u; settings.token=t; persist(); sync(true); }
   if(e.target.id==="s-notify"){ try{ Notification.requestPermission().then(p=>toast(p==="granted"?"התראות הופעלו":"ההתראות לא אושרו")); }catch(err){ toast("הדפדפן לא תומך בהתראות"); } }
   if(e.target.id==="s-export"){ const blob=new Blob([JSON.stringify({version:VERSION,exported:new Date().toISOString(),sessions:Object.values(sessions)},null,1)],{type:"application/json"}); const a=document.createElement("a"); a.href=URL.createObjectURL(blob); a.download=`gym-log-${todayISO()}.json`; document.body.appendChild(a); a.click(); a.remove(); }
 });
