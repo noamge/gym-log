@@ -1,6 +1,6 @@
 (function(){
 "use strict";
-const VERSION = "1.1.1";
+const VERSION = "1.2.0";
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? "").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 const LS = {
@@ -87,7 +87,7 @@ function show(v){ view=v; ["workout","history","weight","settings"].forEach(x=>$
   document.querySelectorAll(".nav button").forEach(b=>{ if(b.dataset.view===v) b.setAttribute("aria-current","page"); else b.removeAttribute("aria-current"); });
   $("title").textContent={workout:"יומן אימונים",history:"היסטוריה",weight:"משקל גוף",settings:"הגדרות"}[v];
   render(); window.scrollTo(0,0); }
-function render(){ ({workout:renderWorkout,history:renderHistory,weight:renderWeight,settings:renderSettings})[view](); renderSyncPill(); document.querySelectorAll(".stp input").forEach(fitInput); }
+function render(){ ({workout:renderWorkout,history:renderHistory,weight:renderWeight,settings:renderSettings})[view](); renderSyncPill(); document.querySelectorAll(".stp input").forEach(fitInput); if(typeof markActive==="function") markActive(); }
 
 function renderWorkout(){
   ensureDraft();
@@ -148,7 +148,7 @@ $("view-workout").addEventListener("click",e=>{
       if(weighted(st.id)&&num(s.w)==null){s.done=false;return toast("מלא משקל קודם")}
       const nx=st.sets[i+1]; if(nx&&!nx.done&&weighted(st.id)&&nx.w==null) nx.w=s.w;
       if(cyc&&cyc.slot===t.dataset.done){ if(cyc.phase==="work") nextPhase(); }
-      else if(sl.rest) startTimer(sl.rest,"מנוחה"); keepAwake(); askNotify(); }
+      else if(sl.rest) startTimer(sl.rest,"rest",{info:exName(t.dataset.done)}); keepAwake(); askNotify(); }
     saveDraft(); return render(); }
   if(t.dataset.add){ const st=draft.ex[t.dataset.add], l=st.sets[st.sets.length-1]||{}; st.sets.push({w:l.w??null,r:l.r??null,done:false}); saveDraft(); return render(); }
   if(t.dataset.rm){ draft.ex[t.dataset.rm].sets.pop(); saveDraft(); return render(); }
@@ -216,35 +216,86 @@ function saveSession(bw){
   closeSheet(); stopTimer(); releaseWake(); toast(was?"האימון עודכן":"האימון נשמר"); render(); sync();
 }
 
-/* ---------------- rest timer ---------------- */
-let tEnd=0,tTotal=0,tInt=null,tFired=false,cyc=null;
+/* ---------------- timer (work/rest cycle + plain rest) ---------------- */
+let tEnd=0,tTotal=0,tInt=null,tFired=false,cyc=null,tPaused=null,tLastBeep=-1,tLabel={};
 const workSec=()=>settings.work||35;
+const exName=slot=>{ const st=draft&&draft.ex[slot]; return st?((EX[st.id]||{}).n||""):""; };
 function startCycle(slot){
   const st=draft.ex[slot], sl=W(draft.workout).slots.find(x=>x.slot===slot); if(!st||!sl) return;
   let i=st.sets.findIndex(x=>!x.done); if(i<0) i=st.sets.length;
-  cyc={slot,set:i,n:Math.max(st.sets.length,i+1),phase:"work",rest:sl.rest||90,name:(EX[st.id]||{}).name||""};
-  startTimer(workSec(),`סט ${i+1} · עבודה`,"work");
+  cyc={slot,set:i,n:Math.max(st.sets.length,i+1),phase:"work",rest:sl.rest||90};
+  startTimer(workSec(),"work"); scrollToActive();
 }
 function nextPhase(){
   if(!cyc){ stopTimer(); return; }
   if(cyc.phase==="work"){
-    if(cyc.set+1>=cyc.n){ const c=cyc; cyc=null; startTimer(c.rest,"מנוחה · לתרגיל הבא"); return; }
-    cyc.phase="rest"; startTimer(cyc.rest,`מנוחה · הבא סט ${cyc.set+2}`,"rest");
-  } else { cyc.set++; cyc.phase="work"; startTimer(workSec(),`סט ${cyc.set+1} · עבודה`,"work"); }
+    if(cyc.set+1>=cyc.n){ const c=cyc; cyc=null; startTimer(c.rest,"rest",{info:`${exName(c.slot)} · לתרגיל הבא`}); return; }
+    cyc.phase="rest"; startTimer(cyc.rest,"rest"); scrollToActive();
+  } else { cyc.set++; cyc.phase="work"; startTimer(workSec(),"work"); scrollToActive(); }
 }
-function startTimer(sec,label="מנוחה",mode=""){ $("t-label").textContent=label; $("timer").dataset.mode=mode; tTotal=sec; tEnd=Date.now()+sec*1000; tFired=false; $("timer").hidden=false; $("timer").classList.remove("over"); clearInterval(tInt); tInt=setInterval(tick,250); tick(); unlockAudio(); }
-function stopTimer(){ clearInterval(tInt); tInt=null; cyc=null; $("timer").hidden=true; }
+function timerText(mode){
+  if(cyc){
+    const nm=exName(cyc.slot);
+    return mode==="work"?{phase:"עבודה",info:`${nm} · סט ${cyc.set+1}/${cyc.n}`,main:"✓ סיימתי סט"}
+                        :{phase:"מנוחה",info:`הבא: ${nm} · סט ${cyc.set+2}/${cyc.n}`,main:"▶ התחל סט"};
+  }
+  return {phase:"מנוחה",info:"",main:"דלג"};
+}
+function startTimer(sec,mode="rest",over={}){
+  tLabel=Object.assign(timerText(mode),over); tTotal=sec; tEnd=Date.now()+sec*1000; tFired=false; tPaused=null; tLastBeep=-1;
+  const T=$("timer"); T.dataset.mode=mode; T.hidden=false; T.classList.remove("over","paused");
+  $("t-phase").textContent=tLabel.phase; $("t-info").textContent=tLabel.info; $("t-main").textContent=tLabel.main; $("t-pause").textContent="⏸";
+  document.body.classList.add("has-timer");
+  clearInterval(tInt); tInt=setInterval(tick,250); tick(); unlockAudio(); markActive(); notifyTimer(false);
+}
+function stopTimer(){ clearInterval(tInt); tInt=null; cyc=null; tPaused=null; $("timer").hidden=true; document.body.classList.remove("has-timer"); markActive(); clearTimerNote(); }
+function leftSec(){ return tPaused!=null?tPaused:(tEnd-Date.now())/1000; }
 function tick(){
-  const left=(tEnd-Date.now())/1000;
-  $("t-val").textContent= left>=0?fmtT(left):"+"+fmtT(-left);
+  const left=leftSec();
+  $("t-val").textContent= left>=0?fmtT(Math.ceil(left-0.001)):"+"+fmtT(-left);
   $("t-fill").style.width=Math.min(100,Math.max(0,100*(1-left/tTotal)))+"%";
-  if(left<=0&&!tFired){ tFired=true; if(cyc){ alertDone(cyc.phase==="work"?"מנוחה":"לסט הבא"); return nextPhase(); } $("timer").classList.add("over"); alertDone(); }
+  $("timer").classList.toggle("soon", left>0&&left<=5);
+  const whole=Math.ceil(left);
+  if(tPaused==null && whole>=1 && whole<=3 && whole!==tLastBeep){ tLastBeep=whole; tickBeep(); }
+  if(left<=0&&!tFired&&tPaused==null){ tFired=true;
+    if(cyc){ const was=cyc.phase; alertDone(was==="work"?"מנוחה":`סט ${cyc.set+2} – לעבודה`); nextPhase(); if(document.hidden) notifyTimer(true); return; }
+    $("timer").classList.add("over"); $("t-phase").textContent="נגמר"; $("t-main").textContent="סגור"; alertDone("המנוחה נגמרה"); }
   if(left<-90) stopTimer();
 }
-$("t-minus").onclick=()=>{tEnd-=15000;tTotal=Math.max(15,tTotal-15);tick()};
-$("t-plus").onclick=()=>{tEnd+=15000;tTotal+=15;if(tFired&&tEnd>Date.now()){tFired=false;$("timer").classList.remove("over")}tick()};
-$("t-skip").onclick=()=>cyc?nextPhase():stopTimer();
+function adjust(sec){ if(tPaused!=null){ tPaused=Math.max(0,tPaused+sec); } else { tEnd+=sec*1000; } tTotal=Math.max(15,tTotal+sec);
+  if(tFired&&leftSec()>0){ tFired=false; $("timer").classList.remove("over"); $("t-phase").textContent=tLabel.phase; $("t-main").textContent=tLabel.main; } tick(); notifyTimer(false); }
+function togglePause(){ if(tPaused==null){ tPaused=Math.max(0,leftSec()); $("timer").classList.add("paused"); $("t-pause").textContent="▶"; clearTimerNote(); }
+  else { tEnd=Date.now()+tPaused*1000; tPaused=null; $("timer").classList.remove("paused"); $("t-pause").textContent="⏸"; notifyTimer(false); } tick(); }
+function mainAction(){
+  if(!cyc) return stopTimer();
+  if(cyc.phase!=="work") return nextPhase();
+  const st=draft.ex[cyc.slot], s=st&&st.sets[cyc.set];
+  if(s&&s.done) return nextPhase();
+  const b=document.querySelector(`.ok[data-done="${cyc.slot}"][data-i="${cyc.set}"]`);
+  if(b) b.click(); else nextPhase();   // ✓ handler moves the cycle to rest when the set is valid
+}
+$("t-minus").onclick=()=>adjust(-15);
+$("t-plus").onclick=()=>adjust(15);
+$("t-pause").onclick=togglePause;
+$("t-main").onclick=mainAction;
 $("t-stop").onclick=stopTimer;
+$("t-info").onclick=scrollToActive;
+function markActive(){ document.querySelectorAll(".set.active").forEach(e=>e.classList.remove("active"));
+  if(cyc){ const i=cyc.phase==="rest"?cyc.set+1:cyc.set; const b=document.querySelector(`.ok[data-done="${cyc.slot}"][data-i="${i}"]`); if(b) b.closest(".set").classList.add("active"); } }
+function scrollToActive(){ markActive(); const r=document.querySelector(".set.active"); if(r&&view==="workout") r.scrollIntoView({block:"center",behavior:"smooth"}); }
+/* notification-shade card: end time + actions (a web app can't show a live countdown there) */
+const clock=ms=>new Date(ms).toLocaleTimeString("he-IL",{hour:"2-digit",minute:"2-digit",second:"2-digit"});
+function notifyTimer(loud){
+  if(!("Notification" in window)||Notification.permission!=="granted"||!navigator.serviceWorker||tPaused!=null) return;
+  const mode=$("timer").dataset.mode, main=cyc?(cyc.phase==="work"?"סיימתי סט":"התחל סט"):"דלג";
+  navigator.serviceWorker.ready.then(r=>r.showNotification(`${tLabel.phase} · עד ${clock(tEnd)}`,{
+    body:tLabel.info||"", tag:"timer", renotify:!!loud, silent:!loud, requireInteraction:true, timestamp:tEnd,
+    vibrate:loud?[300,150,300]:undefined, icon:"icons/icon-192.png", badge:"icons/icon-192.png",
+    actions:[{action:"main",title:main},{action:"plus",title:"+15 שנ׳"}], data:{mode}})).catch(()=>{});
+}
+function clearTimerNote(){ if(navigator.serviceWorker) navigator.serviceWorker.ready.then(r=>r.getNotifications({tag:"timer"})).then(ns=>ns&&ns.forEach(n=>n.close())).catch(()=>{}); }
+if(navigator.serviceWorker) navigator.serviceWorker.addEventListener("message",e=>{ const d=e.data||{}; if(d.type!=="timer"||!tInt) return;
+  if(d.action==="main") mainAction(); else if(d.action==="plus") adjust(15); });
 let actx=null;
 function unlockAudio(){ try{ if(!actx){const C=window.AudioContext||window.webkitAudioContext; if(C) actx=new C();} if(actx&&actx.state==="suspended") actx.resume(); }catch(e){} }
 function beep(){ try{ if(!actx) return; [0,0.25,0.5].forEach(d=>{const o=actx.createOscillator(),g=actx.createGain();o.frequency.value=880;o.connect(g);g.connect(actx.destination);const t=actx.currentTime+d;g.gain.setValueAtTime(0.0001,t);g.gain.exponentialRampToValueAtTime(0.4,t+0.02);g.gain.exponentialRampToValueAtTime(0.0001,t+0.18);o.start(t);o.stop(t+0.2)}); }catch(e){} }
@@ -252,9 +303,10 @@ function alertDone(msg){
   try{ navigator.vibrate && navigator.vibrate([300,150,300,150,300]); }catch(e){}
   beep();
   if(document.hidden && "Notification" in window && Notification.permission==="granted" && navigator.serviceWorker){
-    navigator.serviceWorker.ready.then(r=>r.showNotification(msg||"המנוחה נגמרה",{body:msg?"":"לסט הבא",tag:"rest",renotify:true,vibrate:[300,150,300],icon:"icons/icon-192.png"})).catch(()=>{});
+    navigator.serviceWorker.ready.then(r=>r.showNotification(msg,{body:"",tag:"timer",renotify:true,vibrate:[300,150,300],icon:"icons/icon-192.png",actions:[{action:"plus",title:"+15 שנ׳"}]})).catch(()=>{});
   }
 }
+function tickBeep(){ try{ if(!actx||document.hidden) return; const o=actx.createOscillator(),g=actx.createGain(); o.frequency.value=660; o.connect(g); g.connect(actx.destination); const t=actx.currentTime; g.gain.setValueAtTime(0.0001,t); g.gain.exponentialRampToValueAtTime(0.25,t+0.01); g.gain.exponentialRampToValueAtTime(0.0001,t+0.09); o.start(t); o.stop(t+0.1); }catch(e){} }
 let asked=false;
 function askNotify(){ if(asked) return; asked=true; try{ if("Notification" in window && Notification.permission==="default") Notification.requestPermission(); }catch(e){} }
 let wake=null;
@@ -340,7 +392,7 @@ function renderSettings(){
     <label class="field">קוד גישה<input type="text" id="s-token" value="${esc(settings.token)}" dir="ltr" autocomplete="off"></label>
     <div class="btnrow"><button type="button" class="primary" id="s-save">שמור וסנכרן</button></div>
     <p class="note" id="s-status">${settings.lastSync?`סנכרון אחרון: ${new Date(settings.lastSync).toLocaleString("he-IL")}`:"עוד לא סונכרן"}${dirty.size?` · ${dirty.size} ממתינים לסנכרון`:""}</p></div>
-   <div class="card stack"><h3>טיימר</h3><label class="field">זמן עבודה לסט (שניות)<input type="text" inputmode="numeric" id="s-work" value="${workSec()}" dir="ltr"></label><p class="note">"▶ התחל" ליד תרגיל מריץ עבודה, מנוחה, עבודה עד סוף הסטים. ✓ בזמן העבודה עובר מיד למנוחה.</p></div>
+   <div class="card stack"><h3>טיימר</h3><label class="field">זמן עבודה לסט (שניות)<input type="text" inputmode="numeric" id="s-work" value="${workSec()}" dir="ltr"></label><p class="note">"▶ התחל" ליד תרגיל מריץ עבודה, מנוחה, עבודה עד סוף הסטים. הכפתור הלבן בפס: בזמן עבודה מסמן את הסט ועובר למנוחה, בזמן מנוחה מתחיל את הסט הבא. כשההתראות מאושרות, הטיימר מופיע גם בשורת ההתראות עם שעת הסיום.</p></div>
    <div class="card stack"><h3>התראות</h3><p class="note">רטט וצליל כשהמנוחה נגמרת. התראה מופיעה גם אם יצאת מהאפליקציה לרגע.</p>
     <button type="button" class="secondary" id="s-notify">אפשר התראות</button></div>
    <div class="card stack"><h3>גיבוי</h3>

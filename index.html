@@ -27,14 +27,21 @@
 </div>
 
 <div class="timer" id="timer" hidden>
-  <div class="timer-in">
-    <button type="button" class="tbtn" id="t-minus" dir="ltr" aria-label="פחות 15 שניות">−15</button>
-    <div class="tcenter"><span class="tlabel" id="t-label">מנוחה</span><span class="tval num" id="t-val">0:00</span></div>
-    <button type="button" class="tbtn" id="t-plus" dir="ltr" aria-label="עוד 15 שניות">+15</button>
-    <button type="button" class="tbtn skip" id="t-skip">דלג</button>
-    <button type="button" class="tbtn" id="t-stop" aria-label="עצור">■</button>
-  </div>
   <div class="tbar"><span id="t-fill"></span></div>
+  <div class="timer-in">
+    <div class="trow">
+      <span class="tphase" id="t-phase">מנוחה</span>
+      <button type="button" class="tinfo" id="t-info"></button>
+      <span class="tval num" id="t-val" dir="ltr">0:00</span>
+    </div>
+    <div class="trow tctl">
+      <button type="button" class="tbtn tmain" id="t-main">דלג</button>
+      <button type="button" class="tbtn" id="t-minus" dir="ltr" aria-label="פחות 15 שניות">−15</button>
+      <button type="button" class="tbtn" id="t-plus" dir="ltr" aria-label="עוד 15 שניות">+15</button>
+      <button type="button" class="tbtn" id="t-pause" aria-label="השהה">⏸</button>
+      <button type="button" class="tbtn" id="t-stop" aria-label="עצור טיימר">■</button>
+    </div>
+  </div>
 </div>
 
 <nav class="nav" aria-label="ניווט">

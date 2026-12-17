@@ -99,18 +99,29 @@ details[open] summary::before{transform:rotate(-90deg)}
 .secondary{border:1px solid var(--line);background:var(--surface);border-radius:var(--r);padding:11px 18px;font-weight:500}
 .danger{color:var(--warn)}
 
-/* timer */
-.timer{position:fixed;left:0;right:0;bottom:calc(var(--navh) + env(safe-area-inset-bottom));z-index:7;background:var(--ink);color:var(--bg)}
-.timer-in{max-width:640px;margin:0 auto;display:flex;align-items:center;gap:8px;padding:8px max(14px,env(safe-area-inset-left))}
-.tcenter{flex:1;display:flex;align-items:baseline;justify-content:center;gap:8px}
-.tlabel{font-size:13px;opacity:.75}
-.tval{font-size:28px;font-weight:600}
-.tbtn{border:1px solid rgba(127,127,127,.5);background:transparent;color:inherit;border-radius:10px;min-width:52px;min-height:42px;font-variant-numeric:tabular-nums}
-.tbtn.skip{min-width:56px}
-.tbar{height:4px;background:rgba(127,127,127,.35)}
-.tbar span{display:block;height:100%;background:var(--accent);width:0;transition:width .25s linear}
+/* timer bar: phase chip + what's running + time, then controls */
+.timer{position:fixed;left:0;right:0;bottom:calc(var(--navh) + env(safe-area-inset-bottom));z-index:7;background:#1d2733;color:#fff;box-shadow:0 -4px 16px rgba(0,0,0,.18)}
+.timer-in{max-width:640px;margin:0 auto;display:flex;flex-direction:column;gap:8px;padding:8px max(12px,env(safe-area-inset-left)) 10px}
+.trow{display:flex;align-items:center;gap:8px}
+.tphase{flex:0 0 auto;border-radius:999px;padding:3px 10px;font-size:13px;font-weight:700;background:rgba(255,255,255,.16)}
+.tinfo{flex:1;min-width:0;text-align:right;border:0;background:transparent;color:inherit;font:inherit;font-size:14px;opacity:.9;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:0}
+.tval{flex:0 0 auto;font-size:32px;font-weight:700;line-height:1;font-variant-numeric:tabular-nums}
+.tctl{gap:6px}
+.tbtn{border:1px solid rgba(255,255,255,.35);background:transparent;color:inherit;border-radius:10px;min-width:46px;min-height:42px;font-size:15px;font-variant-numeric:tabular-nums}
+.tbtn.tmain{flex:1;background:#fff;color:#1d2733;border-color:#fff;font-weight:700}
+.tbar{height:5px;background:rgba(255,255,255,.18)}
+.tbar span{display:block;height:100%;background:#fff;width:0;transition:width .25s linear}
+.timer[data-mode=work]{background:var(--accent)}
+.timer[data-mode=work] .tbtn.tmain{color:var(--accent)}
+.timer[data-mode=rest] .tphase{background:#f0b429;color:#1d2733}
+.timer.soon .tval{color:#ffd166}
+.timer[data-mode=work].soon .tval{color:#fff;animation:pulse .5s ease-in-out infinite alternate}
+@keyframes pulse{to{opacity:.55}}
 .timer.over{background:var(--up)}
-.timer.over .tbar span{background:#fff}
+.timer.over .tbtn.tmain{color:var(--up)}
+.timer.paused .tval{opacity:.5}
+body.has-timer main{padding-bottom:150px}
+.set.active{outline:2px solid var(--accent);outline-offset:3px;border-radius:12px}
 
 /* nav */
 .nav{position:fixed;left:0;right:0;bottom:0;z-index:8;background:var(--surface);border-top:1px solid var(--line);display:flex;justify-content:space-around;padding-bottom:env(safe-area-inset-bottom);height:calc(var(--navh) + env(safe-area-inset-bottom))}
@@ -160,3 +171,4 @@ svg.chart{width:100%;height:auto;display:block;direction:ltr}
 .tbtn{min-width:44px}
 .timer .tcenter{flex-direction:column;align-items:center;gap:0}
 .timer .tlabel{white-space:nowrap;font-size:12px}
+#t-pause{font-size:20px;font-weight:700}
