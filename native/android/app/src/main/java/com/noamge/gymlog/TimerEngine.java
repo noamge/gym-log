@@ -107,7 +107,8 @@ public class TimerEngine {
                 .setOngoing(true).setOnlyAlertOnce(true)
                 .setCategory(Notification.CATEGORY_STOPWATCH)
                 .setVisibility(Notification.VISIBILITY_PUBLIC)
-                .setColor(work ? Color.parseColor("#2557c7") : Color.parseColor("#1d2733"))
+                .setColor(work ? Color.parseColor("#1F7A4D") : Color.parseColor("#2753C9"))
+                .setColorized(true)
                 .setContentIntent(openApp(c));
         String main = ph.optString("main", "");
         if (!main.isEmpty()) b.addAction(new Notification.Action.Builder(null, main, pi(c, A_MAIN, 2)).build());

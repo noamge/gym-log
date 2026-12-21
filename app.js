@@ -1,6 +1,6 @@
 (function(){
 "use strict";
-const VERSION = "1.4.0";
+const VERSION = "1.4.1";
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? "").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 const LS = {
@@ -144,9 +144,9 @@ function renderWorkout(){
   });
   h+=`</div><div class="finish"><button type="button" class="primary" id="finish">${draft.editingId?"עדכן אימון":"סיים אימון"} · ${doneSets} סטים</button>
   <button type="button" class="textlink" id="reset-draft">התחל את האימון מחדש</button></div>`;
-  $("view-workout").innerHTML=h;
+  $("view-workout").innerHTML=h; refreshStartBtns();
 }
-function refreshStartBtns(){ document.querySelectorAll(".rest-btn").forEach(b=>{ const on=!!(cyc&&cyc.slot===b.dataset.start); b.classList.toggle("on",on); b.textContent=on?"⏱ רץ":"▶ טיימר"; }); }
+function refreshStartBtns(){ document.querySelectorAll(".rest-btn").forEach(b=>{ const on=!!(cyc&&cyc.slot===b.dataset.start); const card=b.closest(".ex"); if(card) card.classList.toggle("working",on&&cyc.phase==="work"); b.classList.toggle("on",on); b.textContent=on?"⏱ רץ":"▶ טיימר"; }); }
 function jumpTo(slot){ const el=$("ex-"+slot); if(el) el.scrollIntoView({block:"start",behavior:"smooth"}); }
 function stepper(slot,i,f,val,label){
   return `<div class="stp"><button type="button" data-step="-1" data-slot="${slot}" data-i="${i}" data-f="${f}" aria-label="הורד">−</button><label><input inputmode="decimal" data-slot="${slot}" data-i="${i}" data-f="${f}" value="${esc(f==="w"?fmtW(val):(val??""))}" aria-label="${esc(label)}"><small>${esc(label)}</small></label><button type="button" data-step="1" data-slot="${slot}" data-i="${i}" data-f="${f}" aria-label="הוסף">+</button></div>`;
@@ -305,7 +305,7 @@ $("t-main").onclick=mainAction;
 $("t-stop").onclick=stopTimer;
 $("t-info").onclick=()=>{ if(cyc) jumpTo(cyc.slot); else scrollToActive(); };
 function markActive(){ document.querySelectorAll(".set.active").forEach(e=>e.classList.remove("active"));
-  if(cyc){ const i=cyc.phase==="rest"?cyc.set+1:cyc.set; const b=document.querySelector(`.ok[data-done="${cyc.slot}"][data-i="${i}"]`); if(b) b.closest(".set").classList.add("active"); } }
+  if(cyc){ const i=cyc.phase==="rest"?cyc.set+1:cyc.set; const b=document.querySelector(`.ok[data-done="${cyc.slot}"][data-i="${i}"]`); if(b){ const r=b.closest(".set"); r.classList.add("active"); r.classList.toggle("working",cyc.phase==="work"); } } }
 function scrollToActive(){ markActive(); const r=document.querySelector(".set.active"); if(r&&view==="workout") r.scrollIntoView({block:"center",behavior:"smooth"}); }
 /* Android app: the native side keeps the countdown in the notification shade and rings on time */
 const NT=(()=>{ try{ const C=window.Capacitor; return C&&C.isNativePlatform&&C.isNativePlatform()&&C.Plugins&&C.Plugins.GymTimer||null; }catch(e){ return null; } })();

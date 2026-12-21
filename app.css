@@ -114,7 +114,7 @@ details[open] summary::before{transform:rotate(-90deg)}
 .danger{color:var(--warn)}
 
 /* timer bar: phase chip + what's running + time, then controls */
-.timer{position:fixed;left:0;right:0;bottom:calc(var(--navh) + env(safe-area-inset-bottom));z-index:7;background:#1d2733;color:#fff;box-shadow:0 -4px 16px rgba(0,0,0,.18)}
+.timer{position:fixed;left:0;right:0;bottom:calc(var(--navh) + env(safe-area-inset-bottom));z-index:7;background:#2753C9;color:#fff;box-shadow:0 -4px 16px rgba(0,0,0,.18)}
 .timer-in{max-width:640px;margin:0 auto;display:flex;flex-direction:column;gap:8px;padding:8px max(12px,env(safe-area-inset-left)) 10px}
 .trow{display:flex;align-items:center;gap:8px}
 .tphase{flex:0 0 auto;border-radius:999px;padding:3px 10px;font-size:13px;font-weight:700;background:rgba(255,255,255,.16)}
@@ -125,14 +125,14 @@ details[open] summary::before{transform:rotate(-90deg)}
 .tbtn.tmain{flex:1;background:#fff;color:#1d2733;border-color:#fff;font-weight:700}
 .tbar{height:5px;background:rgba(255,255,255,.18)}
 .tbar span{display:block;height:100%;background:#fff;width:0;transition:width .25s linear}
-.timer[data-mode=work]{background:var(--accent)}
-.timer[data-mode=work] .tbtn.tmain{color:var(--accent)}
-.timer[data-mode=rest] .tphase{background:#f0b429;color:#1d2733}
+.timer[data-mode=work]{background:#1F7A4D}
+.timer[data-mode=work] .tbtn.tmain{color:#1F7A4D}
+.timer .tbtn.tmain{color:#2753C9}
 .timer.soon .tval{color:#ffd166}
 .timer[data-mode=work].soon .tval{color:#fff;animation:pulse .5s ease-in-out infinite alternate}
 @keyframes pulse{to{opacity:.55}}
-.timer.over{background:var(--up)}
-.timer.over .tbtn.tmain{color:var(--up)}
+.timer.over{background:#B4441F}
+.timer.over .tbtn.tmain{color:#B4441F}
 .timer.paused .tval{opacity:.5}
 body.has-timer main{padding-bottom:150px}
 .set.active{outline:2px solid var(--accent);outline-offset:3px;border-radius:12px}
@@ -179,7 +179,7 @@ svg.chart{width:100%;height:auto;display:block;direction:ltr}
 .toast.show{opacity:1}
 @media (prefers-reduced-motion: reduce){*{transition:none!important}}
 
-.timer[data-mode=work]{background:var(--accent);color:var(--accent-ink)}
+.timer[data-mode=work]{background:#1F7A4D;color:#fff}
 .timer .tcenter{flex:1;min-width:0}
 .tbtn{min-width:44px}
 .timer .tcenter{flex-direction:column;align-items:center;gap:0}
@@ -234,3 +234,5 @@ svg.chart{width:100%;height:auto;display:block;direction:ltr}
 /* settings */
 .okline{margin:0;color:var(--up);font-weight:600}
 .cfg summary{margin-bottom:10px}
+.ex.cur.working{border-color:#1F7A4D}
+.set.active.working{outline-color:#1F7A4D}
