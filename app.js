@@ -1,6 +1,6 @@
 (function(){
 "use strict";
-const VERSION = "1.4.1";
+const VERSION = "1.4.2";
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? "").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 const LS = {
@@ -104,6 +104,7 @@ function renderWorkout(){
   let h=`<div class="chips" role="group" aria-label="אימון">${WORKOUTS.map(x=>{const ld=lastDateOf(x.id);return `<button type="button" class="chip" data-w="${x.id}" aria-pressed="${x.id===w.id}"><b>${esc(x.name)}</b>${x.id===nx?`<span class="next">הבא בתור</span>`:`<small class="num">${ld?fmtDate(ld):"עוד לא בוצע"}</small>`}</button>`}).join("")}</div>
   <div class="row"><div class="seg" role="group" aria-label="מקום"><button type="button" data-var="gym" aria-pressed="${draft.variant==="gym"}">חדר כושר</button><button type="button" data-var="home" aria-pressed="${draft.variant==="home"}">בית</button></div>
   <input type="date" id="d-date" value="${esc(draft.date)}" aria-label="תאריך"></div>
+  ${!settings.syncUrl?`<div class="missing">האפליקציה עוד לא מחוברת לגיליון, לכן אין היסטוריה ומשקלים. <button type="button" class="link" id="go-settings">חבר עכשיו</button></div>`:""}
   ${draft.editingId?`<div class="missing">עורך אימון שמור. <button type="button" class="link" id="cancel-edit">ביטול עריכה</button></div>`:""}
   <div class="wprog" aria-label="התקדמות באימון">
     <div class="wprog-top"><b>${esc(w.name)}</b><span class="muted">${esc(w.sub)}${draft.variant==="home"?" · בבית":""}</span><span class="num wcount">${doneSets}/${totSets} סטים</span></div>
@@ -176,6 +177,7 @@ $("view-workout").addEventListener("click",e=>{
   if(t.dataset.swap) return swapSheet(t.dataset.swap);
   if(t.dataset.jump){ if(openEx.has(t.dataset.jump)===false){ const sl=W(draft.workout).slots.find(x=>x.slot===t.dataset.jump); if(sl&&slotDone(sl)>=sl.sets) openEx.add(t.dataset.jump); render(); } return jumpTo(t.dataset.jump); }
   if(t.dataset.toggle){ openEx.has(t.dataset.toggle)?openEx.delete(t.dataset.toggle):openEx.add(t.dataset.toggle); return render(); }
+  if(t.id==="go-settings") return show("settings");
   if(t.id==="finish") return finishSheet();
   if(t.id==="reset-draft") return confirmSheet("להתחיל את האימון מחדש? מה שמילאת יימחק.",()=>{draft=newDraft(nextWorkoutId(),settings.variant);saveDraft();render()});
   if(t.id==="cancel-edit"){ draft=newDraft(nextWorkoutId(),settings.variant); saveDraft(); return render(); }
