@@ -1,6 +1,6 @@
 (function(){
 "use strict";
-const VERSION = "1.3.0";
+const VERSION = "1.4.0";
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? "").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 const LS = {
@@ -89,45 +89,65 @@ function show(v){ view=v; ["workout","history","weight","settings"].forEach(x=>$
   render(); window.scrollTo(0,0); }
 function render(){ ({workout:renderWorkout,history:renderHistory,weight:renderWeight,settings:renderSettings})[view](); renderSyncPill(); document.querySelectorAll(".stp input").forEach(fitInput); if(typeof markActive==="function") markActive(); }
 
+let openEx=new Set();           // completed exercises the user re-opened
+const slotDone=(sl)=>{ const st=draft.ex[sl.slot]; return st?st.sets.filter(x=>x.done).length:0; };
+function currentSlot(){ const w=W(draft.workout); const c=w.slots.find(sl=>draft.ex[sl.slot]&&slotDone(sl)<sl.sets&&!sl.optional)||w.slots.find(sl=>draft.ex[sl.slot]&&slotDone(sl)<sl.sets); return c?c.slot:null; }
+function setTarget(slot,i){ const st=draft.ex[slot]; if(!st) return ""; const z=st.sets[i]; if(!z) return "";
+  if(!weighted(st.id)) return z.r!=null?`${z.r} ${unitOf(st.id)==="sec"?"שנ׳":"חזרות"}`:"";
+  return z.w!=null?`\u2066${fmtW(z.w)} × ${z.r??"?"}\u2069`:""; }
 function renderWorkout(){
   ensureDraft();
   const w=W(draft.workout), nx=nextWorkoutId();
   const wf=[...notesFor("workout",w.id),...notesFor("global")];
-  let h=`<div class="chips" role="group" aria-label="אימון">${WORKOUTS.map(x=>{const ld=lastDateOf(x.id);return `<button type="button" class="chip" data-w="${x.id}" aria-pressed="${x.id===w.id}"><b>${esc(x.name)}</b>${x.id===nx?`<span class="next">הבא בתור</span>`:""}<small class="num">${ld?"אחרון: "+fmtDate(ld):"עוד לא בוצע"}</small></button>`}).join("")}</div>
+  const cur=currentSlot();
+  const totSets=w.slots.reduce((n,sl)=>n+(sl.optional?0:sl.sets),0), doneSets=w.slots.reduce((n,sl)=>n+slotDone(sl),0);
+  let h=`<div class="chips" role="group" aria-label="אימון">${WORKOUTS.map(x=>{const ld=lastDateOf(x.id);return `<button type="button" class="chip" data-w="${x.id}" aria-pressed="${x.id===w.id}"><b>${esc(x.name)}</b>${x.id===nx?`<span class="next">הבא בתור</span>`:`<small class="num">${ld?fmtDate(ld):"עוד לא בוצע"}</small>`}</button>`}).join("")}</div>
   <div class="row"><div class="seg" role="group" aria-label="מקום"><button type="button" data-var="gym" aria-pressed="${draft.variant==="gym"}">חדר כושר</button><button type="button" data-var="home" aria-pressed="${draft.variant==="home"}">בית</button></div>
   <input type="date" id="d-date" value="${esc(draft.date)}" aria-label="תאריך"></div>
   ${draft.editingId?`<div class="missing">עורך אימון שמור. <button type="button" class="link" id="cancel-edit">ביטול עריכה</button></div>`:""}
-  <p class="sub">${esc(w.sub)}${draft.variant==="home"?" · בבית, בלי ציוד":""}</p>
-  ${wf.length?`<div class="focus-box"><h4>דגשים להיום</h4><ul>${wf.map(t=>`<li>${esc(t)}</li>`).join("")}</ul></div>`:""}
+  <div class="wprog" aria-label="התקדמות באימון">
+    <div class="wprog-top"><b>${esc(w.name)}</b><span class="muted">${esc(w.sub)}${draft.variant==="home"?" · בבית":""}</span><span class="num wcount">${doneSets}/${totSets} סטים</span></div>
+    <div class="wbar"><span style="width:${totSets?Math.min(100,100*doneSets/totSets):0}%"></span></div>
+    <div class="wdots">${w.slots.map((sl,i)=>{ const st=draft.ex[sl.slot]; if(!st) return ""; const d=slotDone(sl), c=d>=sl.sets?"done":sl.slot===cur?"cur":d?"part":"";
+      return `<button type="button" class="wdot ${c}" data-jump="${sl.slot}" aria-label="${esc((EX[st.id]||{}).n||"")}"><i class="num">${c==="done"?"✓":i+1}</i><span>${esc(((EX[st.id]||{}).n||"").split(/[ ,]/)[0])}</span></button>`; }).join("")}</div>
+  </div>
+  ${wf.length?`<details class="focus-box" open><summary>דגשים להיום</summary><ul>${wf.map(t=>`<li>${esc(t)}</li>`).join("")}</ul></details>`:""}
   <details class="rules"><summary>כללים לכל אימון</summary><ul>${RULES.map(t=>`<li>${esc(t)}</li>`).join("")}</ul></details>
   <div class="ex-list">`;
   w.slots.forEach((sl,i)=>{
     const st=draft.ex[sl.slot]; if(!st) return;
     const id=st.id, def=EX[id]||{n:id,u:"m",tips:[]}, [lo,hi]=range(sl,id), a=advice(sl,id);
     const doneN=st.sets.filter(s=>s.done).length, complete=doneN>=sl.sets;
+    const collapsed=complete&&!openEx.has(sl.slot);
     const tag = id===sl.main?"":(id===sl.home?`<span class="badge">בית</span>`:`<span class="badge">חלופה</span>`);
     const ef=notesFor("exercise",id);
     const one=!weighted(id);
-    h+=`<article class="ex${complete?" complete":""}" id="ex-${sl.slot}">
-      <div class="ex-head"><h3>${esc(def.n)}${tag}${def.uni?`<span class="badge">לכל צד</span>`:""}</h3>${(sl.alts.length||sl.home!==sl.main)?`<button type="button" class="swap" data-swap="${sl.slot}">החלף</button>`:""}</div>
-      <div class="target"><b class="num">${sl.sets} × ${lo}–${hi}${def.u==="sec"?" שנ׳":""}</b>${sl.rest?` · מנוחה ${fmtT(sl.rest)} <button type="button" class="rest-btn" data-start="${sl.slot}">▶ התחל</button>`:""}${sl.optional?" · אופציונלי":""} · <span class="num">${i+1}/${w.slots.length}</span></div>
-      <div class="prev">${a.last?`<span>פעם קודמת (${fmtDate(a.last.s.date)}):</span><span class="log">${esc(setsLog(a.last.e.sets,id))}</span>`:""}<span class="pill ${a.kind}">${esc(a.text)}</span></div>
+    const state=complete?"complete":sl.slot===cur?"cur":"";
+    const head=`<div class="ex-head"><span class="exn num">${complete?"✓":i+1}</span><h3>${esc(def.n)}${tag}${def.uni?`<span class="badge">לכל צד</span>`:""}${sl.optional?`<span class="badge">אופציונלי</span>`:""}</h3>
+        ${collapsed?`<button type="button" class="swap" data-toggle="${sl.slot}">פתח</button>`:(sl.alts.length||sl.home!==sl.main)?`<button type="button" class="swap" data-swap="${sl.slot}" aria-label="החלף תרגיל">⇄ החלף</button>`:""}</div>`;
+    if(collapsed){ h+=`<article class="ex complete collapsed" id="ex-${sl.slot}">${head}<div class="ex-sum"><span class="log">${esc(setsLog(st.sets.filter(x=>x.done),id))}</span></div></article>`; return; }
+    h+=`<article class="ex ${state}" id="ex-${sl.slot}">${head}
+      <div class="meta"><span class="tchip num">${sl.sets} × ${lo}–${hi}${def.u==="sec"?" שנ׳":""}</span>${sl.rest?`<span class="tchip num">מנוחה ${fmtT(sl.rest)}</span>`:""}
+        ${sl.rest&&!complete?`<button type="button" class="rest-btn${cyc&&cyc.slot===sl.slot?" on":""}" data-start="${sl.slot}">${cyc&&cyc.slot===sl.slot?"⏱ רץ":"▶ טיימר"}</button>`:""}</div>
+      ${a.last||a.text?`<div class="prev">${a.last?`<span>פעם קודמת <span class="num">${fmtDate(a.last.s.date)}</span>:</span><span class="log">${esc(setsLog(a.last.e.sets,id))}</span>`:""}<span class="pill ${a.kind}">${esc(a.text)}</span></div>`:""}
       ${ef.map(t=>`<div class="focus"><b>דגש:</b> ${esc(t)}</div>`).join("")}
       <div class="sets">${st.sets.map((s,j)=>`<div class="set${s.done?" done":""}${one?" onecol":""}">
-        <span class="idx">${j+1}</span>
+        <span class="idx num">${j+1}</span>
         ${one?"":stepper(sl.slot,j,"w",s.w,unitLabel(id))}
         ${stepper(sl.slot,j,"r",s.r,def.u==="sec"?"שניות":"חזרות")}
         <button type="button" class="ok" data-done="${sl.slot}" data-i="${j}" aria-label="סט ${j+1} הושלם" aria-pressed="${s.done}">✓</button>
       </div>`).join("")}</div>
-      <div class="set-btns"><button type="button" class="ghost" data-add="${sl.slot}">+ סט</button>${st.sets.length>1?`<button type="button" class="ghost" data-rm="${sl.slot}">− סט</button>`:""}</div>
-      ${def.tips&&def.tips.length?`<details class="tips"><summary>דגשים לתרגיל</summary><ul>${def.tips.map(t=>`<li>${esc(t)}</li>`).join("")}</ul></details>`:""}
+      <div class="set-btns"><button type="button" class="ghost" data-add="${sl.slot}">+ סט</button>${st.sets.length>1?`<button type="button" class="ghost" data-rm="${sl.slot}">− סט</button>`:""}
+        ${def.tips&&def.tips.length?`<details class="tips"><summary>דגשים</summary><ul>${def.tips.map(t=>`<li>${esc(t)}</li>`).join("")}</ul></details>`:""}
+        ${complete?`<button type="button" class="ghost end" data-toggle="${sl.slot}">סגור</button>`:""}</div>
     </article>`;
   });
-  const total=w.slots.reduce((n,sl)=>n+(draft.ex[sl.slot]?.sets.filter(s=>s.done).length||0),0);
-  h+=`</div><div class="finish"><button type="button" class="primary" id="finish">${draft.editingId?"עדכן אימון":"סיים אימון"} · ${total} סטים</button>
-  <button type="button" class="secondary" id="reset-draft">התחל מחדש</button></div>`;
+  h+=`</div><div class="finish"><button type="button" class="primary" id="finish">${draft.editingId?"עדכן אימון":"סיים אימון"} · ${doneSets} סטים</button>
+  <button type="button" class="textlink" id="reset-draft">התחל את האימון מחדש</button></div>`;
   $("view-workout").innerHTML=h;
 }
+function refreshStartBtns(){ document.querySelectorAll(".rest-btn").forEach(b=>{ const on=!!(cyc&&cyc.slot===b.dataset.start); b.classList.toggle("on",on); b.textContent=on?"⏱ רץ":"▶ טיימר"; }); }
+function jumpTo(slot){ const el=$("ex-"+slot); if(el) el.scrollIntoView({block:"start",behavior:"smooth"}); }
 function stepper(slot,i,f,val,label){
   return `<div class="stp"><button type="button" data-step="-1" data-slot="${slot}" data-i="${i}" data-f="${f}" aria-label="הורד">−</button><label><input inputmode="decimal" data-slot="${slot}" data-i="${i}" data-f="${f}" value="${esc(f==="w"?fmtW(val):(val??""))}" aria-label="${esc(label)}"><small>${esc(label)}</small></label><button type="button" data-step="1" data-slot="${slot}" data-i="${i}" data-f="${f}" aria-label="הוסף">+</button></div>`;
 }
@@ -137,7 +157,7 @@ $("view-workout").addEventListener("click",e=>{
   const t=e.target.closest("button"); if(!t) return;
   if(t.dataset.w){ if(t.dataset.w===draft.workout) return; if(hasProgress()&&!t.dataset.confirm){ return confirmSheet("להחליף אימון? מה שמילאת באימון הנוכחי יימחק.",()=>{draft=newDraft(t.dataset.w,draft.variant);draft.manual=true;saveDraft();render()}); } draft=newDraft(t.dataset.w,draft.variant); draft.manual=true; saveDraft(); return render(); }
   if(t.dataset.var){ if(t.dataset.var===draft.variant) return; settings.variant=t.dataset.var; persist();
-    const keepDate=draft.date; draft=newDraft(draft.workout,t.dataset.var); draft.date=keepDate; saveDraft(); return render(); }
+    openEx.clear(); const keepDate=draft.date; draft=newDraft(draft.workout,t.dataset.var); draft.date=keepDate; saveDraft(); return render(); }
   if(t.dataset.step){ const st=draft.ex[t.dataset.slot], s=st.sets[+t.dataset.i], f=t.dataset.f, dir=+t.dataset.step;
     if(f==="w"){ const step=(EX[st.id]||{}).step||2.5; s.w=Math.max(0,+((num(s.w)||0)+dir*step).toFixed(2)); carryWeight(t.dataset.slot,+t.dataset.i); }
     else { const u=unitOf(st.id); s.r=Math.max(0,(num(s.r)||0)+dir*(u==="sec"?5:1)); }
@@ -148,11 +168,14 @@ $("view-workout").addEventListener("click",e=>{
       if(weighted(st.id)&&num(s.w)==null){s.done=false;return toast("מלא משקל קודם")}
       const nx=st.sets[i+1]; if(nx&&!nx.done&&weighted(st.id)&&nx.w==null) nx.w=s.w;
       if(cyc&&cyc.slot===t.dataset.done){ if(cyc.phase==="work") nextPhase(); }
-      else if(sl.rest) startTimer(sl.rest,"rest",{info:exName(t.dataset.done)}); keepAwake(); askNotify(); }
-    saveDraft(); return render(); }
+      else if(sl.rest) startTimer(sl.rest,"rest",{name:exName(t.dataset.done),info:i+1<st.sets.length?`הבא: סט ${i+2}/${st.sets.length}${setTarget(t.dataset.done,i+1)?" · "+setTarget(t.dataset.done,i+1):""}`:"לתרגיל הבא"}); keepAwake(); askNotify(); }
+    const finishedEx=s.done&&st.sets.filter(x=>x.done).length===sl.sets; openEx.delete(t.dataset.done);
+    saveDraft(); render(); if(finishedEx&&!cyc){ const c=currentSlot(); if(c) setTimeout(()=>jumpTo(c),250); } return; }
   if(t.dataset.add){ const st=draft.ex[t.dataset.add], l=st.sets[st.sets.length-1]||{}; st.sets.push({w:l.w??null,r:l.r??null,done:false}); saveDraft(); return render(); }
   if(t.dataset.rm){ draft.ex[t.dataset.rm].sets.pop(); saveDraft(); return render(); }
   if(t.dataset.swap) return swapSheet(t.dataset.swap);
+  if(t.dataset.jump){ if(openEx.has(t.dataset.jump)===false){ const sl=W(draft.workout).slots.find(x=>x.slot===t.dataset.jump); if(sl&&slotDone(sl)>=sl.sets) openEx.add(t.dataset.jump); render(); } return jumpTo(t.dataset.jump); }
+  if(t.dataset.toggle){ openEx.has(t.dataset.toggle)?openEx.delete(t.dataset.toggle):openEx.add(t.dataset.toggle); return render(); }
   if(t.id==="finish") return finishSheet();
   if(t.id==="reset-draft") return confirmSheet("להתחיל את האימון מחדש? מה שמילאת יימחק.",()=>{draft=newDraft(nextWorkoutId(),settings.variant);saveDraft();render()});
   if(t.id==="cancel-edit"){ draft=newDraft(nextWorkoutId(),settings.variant); saveDraft(); return render(); }
@@ -167,7 +190,7 @@ function carryWeight(slot,i){ const sets=draft.ex[slot].sets; for(let j=i+1;j<se
 function fitInput(el){ const n=String(el.value).length; el.style.fontSize=n>=6?"13px":n>=5?"15px":""; }
 function refreshInput(slot,i,f,v){ const el=document.querySelector(`input[data-slot="${slot}"][data-i="${i}"][data-f="${f}"]`); if(el){ el.value=v??""; fitInput(el); } }
 document.addEventListener("input",e=>{ if(e.target.matches&&e.target.matches(".stp input")) fitInput(e.target); });
-document.addEventListener("click",e=>{ const b=e.target.closest&&e.target.closest(".rest-btn"); if(b&&draft){ startCycle(b.dataset.start); keepAwake(); askNotify(); } });
+document.addEventListener("click",e=>{ const b=e.target.closest&&e.target.closest(".rest-btn"); if(b&&draft){ if(cyc&&cyc.slot===b.dataset.start) return; startCycle(b.dataset.start); keepAwake(); askNotify(); } });
 function hasProgress(){ return draft && Object.values(draft.ex).some(st=>st.sets.some(s=>s.done)); }
 
 /* ---------- sheets ---------- */
@@ -230,26 +253,26 @@ function nextPhase(auto){
   const base=auto?tEnd:Date.now();   // automatic changes chain on the planned end, so a late wake-up doesn't stretch the plan
   if(!cyc){ stopTimer(); return; }
   if(cyc.phase==="work"){
-    if(cyc.set+1>=cyc.n){ const c=cyc; cyc=null; startTimer(c.rest,"rest",{info:`${exName(c.slot)} · לתרגיל הבא`},base); return; }
+    if(cyc.set+1>=cyc.n){ const c=cyc; cyc=null; startTimer(c.rest,"rest",{name:exName(c.slot),info:"אחרי המנוחה: התרגיל הבא",main:"סיים מנוחה"},base); return; }
     cyc.phase="rest"; startTimer(cyc.rest,"rest",{},base); scrollToActive();
   } else { cyc.set++; cyc.phase="work"; startTimer(workSec(),"work",{},base); scrollToActive(); }
 }
 function timerText(mode,c=cyc){
   if(c){
-    const nm=exName(c.slot);
-    return mode==="work"?{phase:"עבודה",info:`${nm} · סט ${c.set+1}/${c.n}`,main:"✓ סיימתי סט"}
-                        :{phase:"מנוחה",info:`הבא: ${nm} · סט ${c.set+2}/${c.n}`,main:"▶ התחל סט"};
+    const nm=exName(c.slot), tg=i=>{ const x=setTarget(c.slot,i); return x?" · "+x:""; };
+    return mode==="work"?{phase:"עבודה",name:nm,info:`סט ${c.set+1}/${c.n}${tg(c.set)}`,main:"✓ סיימתי סט"}
+                        :{phase:"מנוחה",name:nm,info:`הבא: סט ${c.set+2}/${c.n}${tg(c.set+1)}`,main:"▶ התחל סט"};
   }
-  return {phase:"מנוחה",info:"",main:"דלג"};
+  return {phase:"מנוחה",name:"",info:"",main:"סיים מנוחה"};
 }
 function startTimer(sec,mode="rest",over={},base){
   tLabel=Object.assign(timerText(mode),over); tTotal=sec; tEnd=(base||Date.now())+sec*1000; tFired=false; tPaused=null; tLastBeep=-1;
   const T=$("timer"); T.dataset.mode=mode; T.hidden=false; T.classList.remove("over","paused");
-  $("t-phase").textContent=tLabel.phase; $("t-info").textContent=tLabel.info; $("t-main").textContent=tLabel.main; $("t-pause").textContent="⏸";
+  $("t-phase").textContent=tLabel.phase; $("t-name").textContent=tLabel.name||""; $("t-detail").textContent=tLabel.info||""; $("t-main").textContent=tLabel.main; $("t-pause").textContent="⏸";
   document.body.classList.add("has-timer");
-  clearInterval(tInt); tInt=setInterval(tick,250); tick(); unlockAudio(); markActive(); notifyTimer(false); nativeSync();
+  clearInterval(tInt); tInt=setInterval(tick,250); tick(); unlockAudio(); markActive(); notifyTimer(false); nativeSync(); if(view==="workout") refreshStartBtns();
 }
-function stopTimer(){ clearInterval(tInt); tInt=null; cyc=null; tPaused=null; $("timer").hidden=true; document.body.classList.remove("has-timer"); markActive(); clearTimerNote(); nativeSync(); }
+function stopTimer(){ clearInterval(tInt); tInt=null; cyc=null; tPaused=null; $("timer").hidden=true; document.body.classList.remove("has-timer"); markActive(); clearTimerNote(); nativeSync(); if(view==="workout") refreshStartBtns(); }
 function leftSec(){ return tPaused!=null?tPaused:(tEnd-Date.now())/1000; }
 function tick(){
   const left=leftSec();
@@ -280,7 +303,7 @@ $("t-plus").onclick=()=>adjust(15);
 $("t-pause").onclick=togglePause;
 $("t-main").onclick=mainAction;
 $("t-stop").onclick=stopTimer;
-$("t-info").onclick=scrollToActive;
+$("t-info").onclick=()=>{ if(cyc) jumpTo(cyc.slot); else scrollToActive(); };
 function markActive(){ document.querySelectorAll(".set.active").forEach(e=>e.classList.remove("active"));
   if(cyc){ const i=cyc.phase==="rest"?cyc.set+1:cyc.set; const b=document.querySelector(`.ok[data-done="${cyc.slot}"][data-i="${i}"]`); if(b) b.closest(".set").classList.add("active"); } }
 function scrollToActive(){ markActive(); const r=document.querySelector(".set.active"); if(r&&view==="workout") r.scrollIntoView({block:"center",behavior:"smooth"}); }
@@ -294,12 +317,12 @@ function buildPlan(){
   for(let k=0;k<40;k++){
     let next=null, alert="המנוחה נגמרה";
     if(c){
-      if(m==="work"){ if(c.set+1>=c.n){ next={m:"rest",c:null,sec:c.rest,lab:{phase:"מנוחה",info:`${exName(c.slot)} · לתרגיל הבא`}}; }
+      if(m==="work"){ if(c.set+1>=c.n){ next={m:"rest",c:null,sec:c.rest,lab:{phase:"מנוחה",name:exName(c.slot),info:"אחרי המנוחה: התרגיל הבא"}}; }
                       else { const n2={...c,phase:"rest"}; next={m:"rest",c:n2,sec:c.rest,lab:timerText("rest",n2)}; }
                       alert="מנוחה"; }
       else { const n2={...c,set:c.set+1,phase:"work"}; next={m:"work",c:n2,sec:workSec(),lab:timerText("work",n2)}; alert=`סט ${c.set+2} – לעבודה`; }
     }
-    out.push({endAt:Math.round(end),mode:m,title:lab.phase,body:lab.info||"",main:mainOf(m,c),alert});
+    out.push({endAt:Math.round(end),mode:m,title:lab.name?`${lab.phase} · ${lab.name}`:lab.phase,body:lab.info||"",main:mainOf(m,c),alert});
     if(!next) break;
     end+=next.sec*1000; m=next.m; c=next.c; lab=next.lab;
   }
@@ -314,7 +337,7 @@ function notifyTimer(loud){
   if(!("Notification" in window)||Notification.permission!=="granted"||!navigator.serviceWorker||tPaused!=null) return;
   const mode=$("timer").dataset.mode, main=cyc?(cyc.phase==="work"?"סיימתי סט":"התחל סט"):"דלג";
   navigator.serviceWorker.ready.then(r=>r.showNotification(`${tLabel.phase} · עד ${clock(tEnd)}`,{
-    body:tLabel.info||"", tag:"timer", renotify:!!loud, silent:!loud, requireInteraction:true, timestamp:tEnd,
+    body:`${tLabel.name?tLabel.name+" · ":""}${tLabel.info||""}`, tag:"timer", renotify:!!loud, silent:!loud, requireInteraction:true, timestamp:tEnd,
     vibrate:loud?[300,150,300]:undefined, icon:"icons/icon-192.png", badge:"icons/icon-192.png",
     actions:[{action:"main",title:main},{action:"plus",title:"+15 שנ׳"}], data:{mode}})).catch(()=>{});
 }
@@ -342,19 +365,26 @@ document.addEventListener("visibilitychange",()=>{ if(!document.hidden){ if(hasP
 
 /* ---------------- history ---------------- */
 let histEx="";
+const MONTHS=["ינואר","פברואר","מרץ","אפריל","מאי","יוני","יולי","אוגוסט","ספטמבר","אוקטובר","נובמבר","דצמבר"];
+const wkind=id=>id.startsWith("push")?"push":"pull";
 function renderHistory(){
   const list=live();
-  let h=`<div class="section-title"><h2>אימונים</h2><span>${list.length} אימונים</span></div>`;
-  if(!list.length) h+=`<div class="empty">עוד אין אימונים שמורים. אחרי שתסיים אימון ותלחץ „שמור”, הוא יופיע כאן. אם הגדרת סנכרון, ההיסטוריה מהגיליון תיטען אוטומטית.</div>`;
-  else h+=`<div class="stack">${list.slice(0,60).map(s=>`<details class="card sess"><summary><span class="d">${fmtDate(s.date)}</span><span class="w">${esc(W(s.workout).name)}${s.variant==="home"?` <span class="badge">בית</span>`:""}</span><span class="p">${(s.entries||[]).length===1?"תרגיל אחד":(s.entries||[]).length+" תרגילים"}${typeof s.bodyWeight==="number"?" · "+fmtW(s.bodyWeight)+" ק״ג":""}</span></summary>
-    <div class="body">${(s.entries||[]).map(e=>`<div class="line"><span>${esc((EX[e.id]||{n:e.name||e.id}).n)}</span><span class="log">${esc(setsLog(e.sets,e.id))}</span></div>`).join("")}
-    <div class="actions" data-id="${esc(s.id)}"><button type="button" class="link" data-edit="${esc(s.id)}">ערוך</button><button type="button" class="link danger" data-del="${esc(s.id)}">מחק</button></div></div></details>`).join("")}</div>`;
-  // per-exercise progress
+  let h="";
   const ids=[...new Set(list.flatMap(s=>(s.entries||[]).map(e=>e.id)))].filter(id=>EX[id]);
   if(ids.length){
     if(!ids.includes(histEx)) histEx=ids[0];
     h+=`<div class="section-title"><h2>התקדמות לפי תרגיל</h2></div><select id="h-ex" aria-label="תרגיל">${ids.map(id=>`<option value="${id}"${id===histEx?" selected":""}>${esc(EX[id].n)}</option>`).join("")}</select><div id="h-chart" style="margin-top:10px"></div>`;
   }
+  h+=`<div class="section-title"><h2>אימונים</h2><span>${list.length} אימונים</span></div>`;
+  if(!list.length) h+=`<div class="empty">עוד אין אימונים שמורים. אחרי שתסיים אימון ותלחץ „שמור”, הוא יופיע כאן. אם הגדרת סנכרון, ההיסטוריה מהגיליון תיטען אוטומטית.</div>`;
+  else { let lastM=""; h+=`<div class="hist">`;
+    list.slice(0,80).forEach(s=>{ const [y,m]=String(s.date).split("-"); const mk=y+m;
+      if(mk!==lastM){ h+=`<h4 class="month">${MONTHS[+m-1]} ${y}</h4>`; lastM=mk; }
+      const n=(s.entries||[]).reduce((k,e)=>k+(e.sets||[]).length,0);
+      h+=`<details class="sess"><summary><span class="d num">${fmtDate(s.date).replace(/\.\d+$/,"")}</span><span class="kdot ${wkind(s.workout||"push")}"></span><span class="w">${esc(W(s.workout).name)}${s.variant==="home"?` <span class="badge">בית</span>`:""}</span><span class="p num">${n} סטים${typeof s.bodyWeight==="number"?" · "+fmtW(s.bodyWeight)+" ק״ג":""}</span></summary>
+      <div class="body">${(s.entries||[]).map(e=>`<div class="line"><span>${esc((EX[e.id]||{n:e.name||e.id}).n)}</span><span class="log">${esc(setsLog(e.sets,e.id))}</span></div>`).join("")}
+      <div class="actions" data-id="${esc(s.id)}"><button type="button" class="link" data-edit="${esc(s.id)}">ערוך</button><button type="button" class="link danger" data-del="${esc(s.id)}">מחק</button></div></div></details>`; });
+    h+=`</div>`; }
   $("view-history").innerHTML=h;
   if(ids.length) drawExercise();
 }
@@ -364,7 +394,8 @@ function drawExercise(){
   const val=p=>wtd?Math.max(...p.e.sets.map(s=>s.w||0)):Math.max(...p.e.sets.map(s=>s.r||0));
   const vs=pts.map(val), lo=Math.min(...vs), hi=Math.max(...vs);
   const svg=lineChart(pts.map((p,i)=>({x:i,y:vs[i],lbl:fmtDate(p.date)})), lo===hi?lo-1:lo, lo===hi?hi+1:hi, wtd?unitLabel(histEx):"חזרות");
-  $("h-chart").innerHTML=`<div class="card">${svg}<div class="stack" style="margin-top:8px;gap:4px">${pts.slice().reverse().slice(0,12).map(p=>`<div class="line"><span class="num">${fmtDate(p.date)}</span><span class="log">${esc(setsLog(p.e.sets,histEx))}</span></div>`).join("")}</div></div>`;
+  const f=vs[0], l=vs[vs.length-1], dl=l-f;
+  $("h-chart").innerHTML=`<div class="card"><div class="kpis"><div><small>עכשיו</small><b class="num">${fmtW(l)} <span>${wtd?unitLabel(histEx):"חזרות"}</span></b></div><div><small>שינוי מההתחלה</small><b class="num ${dl>0?"upc":""}">${dl>0?"+":""}${fmtW(dl)}</b></div><div><small>אימונים</small><b class="num">${pts.length}</b></div></div>${svg}<div class="stack" style="margin-top:8px;gap:4px">${pts.slice().reverse().slice(0,12).map(p=>`<div class="line"><span class="num">${fmtDate(p.date)}</span><span class="log">${esc(setsLog(p.e.sets,histEx))}</span></div>`).join("")}</div></div>`;
 }
 $("view-history").addEventListener("change",e=>{ if(e.target.id==="h-ex"){ histEx=e.target.value; drawExercise(); } });
 $("view-history").addEventListener("click",e=>{
@@ -390,7 +421,8 @@ function renderWeight(){
   const ys=pts.map(p=>p.bodyWeight);
   h+=`<div class="card stack"><div class="prev"><span>אחרון: <b class="num" style="color:var(--ink)">${fmtW(last.bodyWeight)} ק״ג</b> · ${fmtDate(last.date)}</span><span class="pill ${st.k}">${esc(st.t)}</span></div>
     ${lineChart(pts.map((p,i)=>({x:Date.parse(p.date),y:p.bodyWeight,lbl:fmtDate(p.date)})),Math.floor(Math.min(...ys)-0.5),Math.ceil(Math.max(...ys)+0.5),"ק״ג")}</div>
-    <div class="stack" style="margin-top:12px">${pts.slice().reverse().map(p=>`<div class="line card"><span class="num">${fmtDate(p.date)}</span><span class="num">${fmtW(p.bodyWeight)} ק״ג</span></div>`).join("")}</div>`;
+    <div class="card wlist">${pts.slice().reverse().map((p,i,arr)=>{ const prev=arr[i+1]; const d=prev?p.bodyWeight-prev.bodyWeight:null;
+      return `<div class="line"><span class="num">${fmtDate(p.date)}</span><span class="num"><b>${fmtW(p.bodyWeight)}</b> ק״ג${d!=null?` <small class="delta ${d>0?"pos":d<0?"neg":""}" dir="ltr">${d>0?"+":""}${fmtW(+d.toFixed(2))}</small>`:""}</span></div>`; }).join("")}</div>`;
   $("view-weight").innerHTML=h;
 }
 function lineChart(pts,lo,hi,unit){
@@ -413,12 +445,15 @@ function lineChart(pts,lo,hi,unit){
 /* ---------------- settings + sync ---------------- */
 function renderSettings(){
   $("view-settings").innerHTML=`<div class="stack">
-   <div class="card stack"><h3>סנכרון לגיליון Google</h3>
-    <label class="field">קישור הסנכרון (Web App URL)<input type="url" id="s-url" value="${esc(settings.syncUrl)}" placeholder="https://script.google.com/macros/s/.../exec" dir="ltr"></label>
+   <div class="card stack"><h3>סנכרון לגיליון</h3>
+    ${settings.syncUrl&&settings.token?`<p class="okline">✓ מחובר לגיליון</p>`:""}
+    <details class="cfg"${settings.syncUrl&&settings.token?"":" open"}><summary>${settings.syncUrl?"שינוי הגדרות החיבור":"הגדרת חיבור"}</summary>
+    <label class="field">קישור הסנכרון, או קישור ההגדרה המלא<input type="url" id="s-url" value="${esc(settings.syncUrl)}" placeholder="https://script.google.com/macros/s/.../exec" dir="ltr"></label>
     <label class="field">קוד גישה<input type="text" id="s-token" value="${esc(settings.token)}" dir="ltr" autocomplete="off"></label>
-    <div class="btnrow"><button type="button" class="primary" id="s-save">שמור וסנכרן</button></div>
+    <div class="btnrow"><button type="button" class="primary" id="s-save">שמור וסנכרן</button></div></details>
+    ${settings.syncUrl?`<button type="button" class="secondary" id="s-syncnow">סנכרן עכשיו</button>`:""}
     <p class="note" id="s-status">${settings.lastSync?`סנכרון אחרון: ${new Date(settings.lastSync).toLocaleString("he-IL")}`:"עוד לא סונכרן"}${dirty.size?` · ${dirty.size} ממתינים לסנכרון`:""}</p></div>
-   <div class="card stack"><h3>טיימר</h3><label class="field">זמן עבודה לסט (שניות)<input type="text" inputmode="numeric" id="s-work" value="${workSec()}" dir="ltr"></label><p class="note">"▶ התחל" ליד תרגיל מריץ עבודה, מנוחה, עבודה עד סוף הסטים. הכפתור הלבן בפס: בזמן עבודה מסמן את הסט ועובר למנוחה, בזמן מנוחה מתחיל את הסט הבא. כשההתראות מאושרות, הטיימר מופיע גם בשורת ההתראות עם שעת הסיום.</p></div>
+   <div class="card stack"><h3>טיימר</h3><label class="field">זמן עבודה לסט (שניות)<input type="text" inputmode="numeric" id="s-work" value="${workSec()}" dir="ltr"></label><p class="note">"▶ טיימר" בכרטיס התרגיל מריץ עבודה ומנוחה לסירוגין עד סוף הסטים. הכפתור הלבן בפס עושה את הצעד הבא: בזמן עבודה מסמן את הסט, בזמן מנוחה מתחיל את הסט הבא.</p></div>
    <div class="card stack"><h3>התראות</h3><p class="note">רטט וצליל כשהמנוחה נגמרת. התראה מופיעה גם אם יצאת מהאפליקציה לרגע.</p>
     <button type="button" class="secondary" id="s-notify">אפשר התראות</button></div>
    <div class="card stack"><h3>גיבוי</h3>
@@ -427,6 +462,7 @@ function renderSettings(){
 }
 $("view-settings").addEventListener("click",e=>{
   if(e.target.id==="s-save"){ let u=$("s-url").value.trim(), t=$("s-token").value.trim(); const k=u.indexOf("#setup="); if(k>=0){ const [a,b]=decodeURIComponent(u.slice(k+7)).split("|"); u=a||""; t=b||t; } settings.syncUrl=u; settings.token=t; persist(); sync(true); }
+  if(e.target.id==="s-syncnow"){ sync(true); }
   if(e.target.id==="s-notify"){ try{ Notification.requestPermission().then(p=>toast(p==="granted"?"התראות הופעלו":"ההתראות לא אושרו")); }catch(err){ toast("הדפדפן לא תומך בהתראות"); } }
   if(e.target.id==="s-export"){ const blob=new Blob([JSON.stringify({version:VERSION,exported:new Date().toISOString(),sessions:Object.values(sessions)},null,1)],{type:"application/json"}); const a=document.createElement("a"); a.href=URL.createObjectURL(blob); a.download=`gym-log-${todayISO()}.json`; document.body.appendChild(a); a.click(); a.remove(); }
 });

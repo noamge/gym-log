@@ -85,7 +85,7 @@ window.WORKOUTS = [
     {slot:"lateral",main:"lateral",alts:["cable-lateral"],home:"bottle-lateral",sets:3,lo:12,hi:15,rest:60,hlo:15,hhi:25},
     {slot:"tri-cable",main:"tri-cable",alts:["tri-rope"],home:"diamond-pushup",sets:3,lo:10,hi:12,rest:75,hlo:8,hhi:20}
   ]},
-  {id:"pull-a",name:"משיכה A",sub:"RDL ופולי עליון, כבד",slots:[
+  {id:"pull-a",name:"משיכה A",sub:"דדליפט רומני ופולי עליון, כבד",slots:[
     {slot:"rdl",main:"rdl",alts:["db-rdl"],home:"sl-rdl-bw",sets:3,lo:8,hi:10,rest:150,hlo:10,hhi:15},
     {slot:"latpd",main:"latpd",alts:["pullup"],home:"inverted-row",sets:3,lo:8,hi:10,rest:120,hlo:8,hhi:15},
     {slot:"row-cable",main:"row-cable",alts:["machine-row"],home:"towel-row",sets:3,lo:8,hi:10,rest:120,hlo:10,hhi:20},
