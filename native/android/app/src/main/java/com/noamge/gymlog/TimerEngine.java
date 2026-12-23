@@ -11,7 +11,12 @@ import android.content.SharedPreferences;
 import android.graphics.Color;
 import android.media.AudioAttributes;
 import android.media.RingtoneManager;
+import android.media.MediaPlayer;
 import android.os.Build;
+import android.os.SystemClock;
+import android.os.VibrationEffect;
+import android.os.Vibrator;
+import android.widget.RemoteViews;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -24,7 +29,7 @@ import org.json.JSONObject;
  */
 public class TimerEngine {
     static final String CH_RUN = "timer_running";
-    static final String CH_ALERT = "timer_alert";
+    static final String CH_ALERT = "timer_alert2";
     static final int ID_RUN = 41;
     static final int ID_ALERT = 42;
     static final String PREFS = "gymtimer";
@@ -45,13 +50,11 @@ public class TimerEngine {
         if (nm.getNotificationChannel(CH_ALERT) == null) {
             NotificationChannel al = new NotificationChannel(CH_ALERT, "סוף שלב", NotificationManager.IMPORTANCE_HIGH);
             al.setDescription("צלצול ורטט בסוף עבודה או מנוחה");
-            al.enableVibration(true);
-            al.setVibrationPattern(new long[]{0, 400, 200, 400, 200, 400});
-            al.setSound(RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION),
-                    new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM)
-                            .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build());
+            al.enableVibration(false);
+            al.setSound(null, null);   // sound + vibration are played by ring() on the alarm stream
             al.setLockscreenVisibility(Notification.VISIBILITY_PUBLIC);
             nm.createNotificationChannel(al);
+            try { nm.deleteNotificationChannel("timer_alert"); } catch (Exception ignored) { }
         }
     }
 
@@ -110,6 +113,13 @@ public class TimerEngine {
                 .setColor(work ? Color.parseColor("#1F7A4D") : Color.parseColor("#2753C9"))
                 .setColorized(true)
                 .setContentIntent(openApp(c));
+        RemoteViews rv = new RemoteViews(c.getPackageName(), R.layout.notif_timer);
+        rv.setTextViewText(R.id.t_title, ph.optString("title"));
+        rv.setTextViewText(R.id.t_body, ph.optString("body"));
+        long left = Math.max(0, endAt - System.currentTimeMillis());
+        rv.setChronometer(R.id.t_chrono, SystemClock.elapsedRealtime() + left, null, true);
+        rv.setChronometerCountDown(R.id.t_chrono, true);
+        b.setStyle(new Notification.DecoratedCustomViewStyle()).setCustomContentView(rv);
         String main = ph.optString("main", "");
         if (!main.isEmpty()) b.addAction(new Notification.Action.Builder(null, main, pi(c, A_MAIN, 2)).build());
         b.addAction(new Notification.Action.Builder(null, "+15 שנ׳", pi(c, A_PLUS, 3)).build());
@@ -148,6 +158,7 @@ public class TimerEngine {
 
     static void ring(Context c, String msg, boolean finished) {
         channels(c);
+        playAlarm(c);
         Notification.Builder b = new Notification.Builder(c, CH_ALERT)
                 .setSmallIcon(R.drawable.ic_stat_timer)
                 .setContentTitle(msg)
@@ -158,6 +169,25 @@ public class TimerEngine {
                 .setTimeoutAfter(30000)
                 .setContentIntent(openApp(c));
         try { c.getSystemService(NotificationManager.class).notify(ID_ALERT, b.build()); } catch (SecurityException ignored) { }
+    }
+
+    /** short beep on the ALARM stream (plays in silent mode) + vibration */
+    static void playAlarm(Context c) {
+        try {
+            AudioAttributes aa = new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM)
+                    .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build();
+            MediaPlayer mp = new MediaPlayer();
+            mp.setAudioAttributes(aa);
+            mp.setDataSource(c, RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION));
+            mp.setOnCompletionListener(MediaPlayer::release);
+            mp.prepare();
+            mp.start();
+        } catch (Exception ignored) { }
+        try {
+            Vibrator v = c.getSystemService(Vibrator.class);
+            if (v != null) v.vibrate(VibrationEffect.createWaveform(new long[]{0, 400, 200, 400, 200, 400}, -1),
+                    new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM).build());
+        } catch (Exception ignored) { }
     }
 
     /** shift the running phase and everything after it */

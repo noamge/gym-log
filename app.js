@@ -1,6 +1,6 @@
 (function(){
 "use strict";
-const VERSION = "1.4.3";
+const VERSION = "1.4.4";
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? "").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 const LS = {
@@ -460,7 +460,7 @@ function renderSettings(){
     <button type="button" class="secondary" id="s-notify">אפשר התראות</button></div>
    <div class="card stack"><h3>גיבוי</h3>
     <div class="btnrow"><button type="button" class="secondary" id="s-export">ייצוא לקובץ</button><label class="secondary" style="text-align:center;cursor:pointer">ייבוא מקובץ<input type="file" id="s-import" accept="application/json" hidden></label></div></div>
-   <p class="note">גרסה ${VERSION}</p></div>`;
+   <p class="note">גרסה ${VERSION}${NT?" · אפליקציית אנדרואיד":" · דפדפן"}</p></div>`;
 }
 $("view-settings").addEventListener("click",e=>{
   if(e.target.id==="s-save"){ let u=$("s-url").value.trim(), t=$("s-token").value.trim(); const k=u.indexOf("#setup="); if(k>=0){ const [a,b]=decodeURIComponent(u.slice(k+7)).split("|"); u=a||""; t=b||t; } settings.syncUrl=u; settings.token=t; persist(); sync(true); }
