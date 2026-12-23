@@ -1,6 +1,6 @@
 (function(){
 "use strict";
-const VERSION = "1.4.2";
+const VERSION = "1.4.3";
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? "").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 const LS = {
@@ -45,14 +45,14 @@ function advice(slot, exId){
   if(def.u==="reps"){
     if(!L) return {w:null,kind:"first",text:`יעד ${lo}–${hi} חזרות`};
     const all=L.e.sets.length>=slot.sets && L.e.sets.every(s=>s.r>=hi);
-    return all?{w:null,kind:"up",last:L,text:`הגעת ל־${hi} בכל הסטים: גרסה קשה יותר (בדגשים)`}:{w:null,kind:"hold",last:L,text:`נסה להוסיף חזרה`};
+    return all?{w:null,kind:"up",last:L,text:`היום: גרסה קשה יותר (בדגשים). בפעם הקודמת ${hi} בכל הסטים`}:{w:null,kind:"hold",last:L,text:`היום: המטרה ${hi} חזרות בכל סט`};
   }
   if(!L) return {w:null,kind:"first",text:"משקל לפי הסט הראשון"};
   const cnt={}; L.e.sets.forEach(s=>{const k=s.w??0;cnt[k]=(cnt[k]||0)+1});
   const baseW=+Object.keys(cnt).sort((x,y)=>cnt[y]-cnt[x]||y-x)[0];
   const done=L.e.sets.length>=slot.sets && L.e.sets.every(s=>(s.w??0)===baseW && s.r>=hi);
-  if(done){ const nw=+(baseW+(def.step||2.5)).toFixed(2); return {w:nw,kind:"up",last:L,text:`כל הסטים ב־${hi}: עולים ל־${fmtW(nw)}`}; }
-  return {w:baseW,kind:"hold",last:L,text:`בסיס ${fmtW(baseW)} מהפעם הקודמת. נסה להוסיף חזרה`};
+  if(done){ const nw=+(baseW+(def.step||2.5)).toFixed(2); return {w:nw,kind:"up",last:L,text:`היום: עולים ל־${fmtW(nw)} ⬆ (בפעם הקודמת ${hi} בכל הסטים)`}; }
+  return {w:baseW,kind:"hold",last:L,text:`היום: נשארים על ${fmtW(baseW)}. המטרה ${hi} חזרות בכל סט, ואז עולים ל־${fmtW(+(baseW+(def.step||2.5)).toFixed(2))}`};
 }
 function freshSets(slot, exId){
   const a=advice(slot,exId), [lo]=range(slot,exId), lastSets=a.last?a.last.e.sets:[];
