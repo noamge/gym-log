@@ -104,7 +104,7 @@ window.WORKOUTS = [
   {id:"pull-b",name:"משיכה B",sub:"חתירה ונפח",slots:[
     {slot:"row-1arm",main:"row-1arm",alts:["tbar-row"],home:"backpack-row",sets:3,lo:8,hi:10,rest:90,hlo:10,hhi:15},
     {slot:"latpd-close",main:"latpd-close",alts:["chinup"],home:"inverted-row-under",sets:3,lo:10,hi:12,rest:120,hlo:8,hhi:15},
-    {slot:"rdl-light",main:"rdl-light",lightOf:"rdl",alts:["ham-curl"],home:"sl-bridge",sets:2,lo:10,hi:12,rest:120,hlo:12,hhi:20},
+    {slot:"rdl-light",main:"rdl-light",lightOf:"rdl",alts:["ham-curl"],home:"sl-bridge",sets:3,lo:10,hi:12,rest:120,hlo:12,hhi:20},
     {slot:"rear-fly",main:"rear-fly",alts:["face-pull"],home:"prone-ytw",sets:3,lo:12,hi:15,rest:60,hlo:10,hhi:15},
     {slot:"hammer",main:"hammer",alts:["rope-hammer"],home:"backpack-hammer",sets:3,lo:10,hi:12,rest:75,hlo:12,hhi:20},
     {slot:"calf",main:"calf",alts:["standing-calf"],home:"sl-calf-step",sets:3,lo:12,hi:15,rest:60,hlo:12,hhi:20},
