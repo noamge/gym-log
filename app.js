@@ -1,6 +1,6 @@
 (function(){
 "use strict";
-const VERSION = "1.4.4";
+const VERSION = "1.4.6";
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? "").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 const LS = {
@@ -29,7 +29,7 @@ const W = id => WORKOUTS.find(w=>w.id===id) || WORKOUTS[0];
 const live = () => Object.values(sessions).filter(s=>!s.deleted).sort((a,b)=>(b.date||"").localeCompare(a.date||"")||(b.updatedAt||0)-(a.updatedAt||0));
 const unitOf = id => (EX[id]||{u:"m"}).u;
 const weighted = id => ["side","db","m"].includes(unitOf(id));
-function range(slot,exId){ const u=unitOf(exId); return (u==="reps") ? [slot.hlo,slot.hhi] : [slot.lo,slot.hi]; }
+function range(slot,exId){ const home=exId===slot.home&&slot.home!==slot.main; return (home&&slot.hlo!=null) ? [slot.hlo,slot.hhi] : [slot.lo,slot.hi]; }
 function nextWorkoutId(){ const l=live()[0]; if(!l) return WORKOUTS[0].id; const i=WORKOUTS.findIndex(w=>w.id===l.workout); return WORKOUTS[(i+1)%WORKOUTS.length].id; }
 function lastDateOf(wid){ const s=live().find(x=>x.workout===wid); return s?s.date:null }
 function lastFor(exId, skipId){
@@ -49,9 +49,16 @@ function advice(slot, exId){
   }
   if(!L) return {w:null,kind:"first",text:"משקל לפי הסט הראשון"};
   const cnt={}; L.e.sets.forEach(s=>{const k=s.w??0;cnt[k]=(cnt[k]||0)+1});
-  const baseW=+Object.keys(cnt).sort((x,y)=>cnt[y]-cnt[x]||y-x)[0];
+  const ks=Object.keys(cnt).map(Number), top=Math.max(...ks.map(k=>cnt[k]));
+  const modes=ks.filter(k=>cnt[k]===top);
+  // one weight used most → that's the base; a tie (every set different) → heaviest weight that still reached the bottom of the range
+  const okW=L.e.sets.filter(x=>x.r>=lo).map(x=>x.w??0);
+  const baseW=modes.length===1?modes[0]:(okW.length?Math.max(...okW):Math.min(...ks));
   const done=L.e.sets.length>=slot.sets && L.e.sets.every(s=>(s.w??0)===baseW && s.r>=hi);
-  if(done){ const nw=+(baseW+(def.step||2.5)).toFixed(2); return {w:nw,kind:"up",last:L,text:`היום: עולים ל־${fmtW(nw)} ⬆ (בפעם הקודמת ${hi} בכל הסטים)`}; }
+  if(done){ const nw=+(baseW+(def.step||2.5)).toFixed(2);
+    // light day stays clearly lighter: at most ~85% of the heavy day's last working weight
+    if(slot.lightOf && exId===slot.main){ const H=lastFor(slot.lightOf, draft&&draft.editingId); if(H){ const hw=Math.max(...H.e.sets.map(x=>x.w||0)); if(nw>hw*0.85+0.01) return {w:baseW,kind:"hold",last:L,text:`היום: נשארים על ${fmtW(baseW)}. זה היום הקל, והוא עולה רק אחרי שהיום הכבד עולה`}; } }
+    return {w:nw,kind:"up",last:L,text:`היום: עולים ל־${fmtW(nw)} ⬆ (בפעם הקודמת ${hi} בכל הסטים)`}; }
   return {w:baseW,kind:"hold",last:L,text:`היום: נשארים על ${fmtW(baseW)}. המטרה ${hi} חזרות בכל סט, ואז עולים ל־${fmtW(+(baseW+(def.step||2.5)).toFixed(2))}`};
 }
 function freshSets(slot, exId){
