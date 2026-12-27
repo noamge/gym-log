@@ -1,6 +1,6 @@
 (function(){
 "use strict";
-const VERSION = "1.4.7";
+const VERSION = "1.4.8";
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? "").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 const LS = {
