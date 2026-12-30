@@ -1,6 +1,6 @@
 (function(){
 "use strict";
-const VERSION = "1.4.8";
+const VERSION = "1.5.0";
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? "").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 const LS = {
@@ -72,8 +72,14 @@ function freshSets(slot, exId){
 function newDraft(wid, variant){
   const w=W(wid), ex={};
   w.slots.forEach(sl=>{ const id=choiceFor(wid,sl,variant); ex[sl.slot]={id,sets:freshSets(sl,id)}; });
-  return {workout:wid, variant, date:todayISO(), editingId:null, ex, bw:null, startedAt:Date.now()};
+  return {workout:wid, variant, date:todayISO(), editingId:null, ex, bw:null, activeAt:null};
 }
+/* workout length: from the first timer or first ✓ until "save" */
+function markStart(){ if(draft&&!draft.editingId&&!draft.activeAt){ draft.activeAt=Date.now(); saveDraft(); } }
+const durMin=(a,b=Date.now())=>Math.max(0,Math.round((b-a)/60000));
+const fmtDur=m=>m<60?`${m} דק׳`:`${Math.floor(m/60)}:${String(m%60).padStart(2,"0")} שע׳`;
+function tickDur(){ const el=document.getElementById("w-time"); if(el&&draft&&draft.activeAt) el.textContent="⏱ "+fmtDur(durMin(draft.activeAt)); }
+setInterval(tickDur,30000);
 function ensureDraft(){ if(!draft || !WORKOUTS.some(w=>w.id===draft.workout)){ draft=newDraft(nextWorkoutId(), settings.variant||"gym"); saveDraft(); } }
 
 /* ---------------- logging helpers ---------------- */
@@ -114,7 +120,7 @@ function renderWorkout(){
   ${!settings.syncUrl?`<div class="missing">האפליקציה עוד לא מחוברת לגיליון, לכן אין היסטוריה ומשקלים. <button type="button" class="link" id="go-settings">חבר עכשיו</button></div>`:""}
   ${draft.editingId?`<div class="missing">עורך אימון שמור. <button type="button" class="link" id="cancel-edit">ביטול עריכה</button></div>`:""}
   <div class="wprog" aria-label="התקדמות באימון">
-    <div class="wprog-top"><b>${esc(w.name)}</b><span class="muted">${esc(w.sub)}${draft.variant==="home"?" · בבית":""}</span><span class="num wcount">${doneSets}/${totSets} סטים</span></div>
+    <div class="wprog-top"><b>${esc(w.name)}</b><span class="muted">${esc(w.sub)}${draft.variant==="home"?" · בבית":""}</span>${draft.activeAt?`<span class="num wtime" id="w-time">⏱ ${fmtDur(durMin(draft.activeAt))}</span>`:""}<span class="num wcount">${doneSets}/${totSets} סטים</span></div>
     <div class="wbar"><span style="width:${totSets?Math.min(100,100*doneSets/totSets):0}%"></span></div>
     <div class="wdots">${w.slots.map((sl,i)=>{ const st=draft.ex[sl.slot]; if(!st) return ""; const d=slotDone(sl), c=d>=sl.sets?"done":sl.slot===cur?"cur":d?"part":"";
       return `<button type="button" class="wdot ${c}" data-jump="${sl.slot}" aria-label="${esc((EX[st.id]||{}).n||"")}"><i class="num">${c==="done"?"✓":i+1}</i><span>${esc(((EX[st.id]||{}).n||"").split(/[ ,]/)[0])}</span></button>`; }).join("")}</div>
@@ -174,6 +180,7 @@ $("view-workout").addEventListener("click",e=>{
     s.done=!s.done;
     if(s.done){ if(num(s.r)==null){s.done=false;return toast("מלא חזרות קודם")}
       if(weighted(st.id)&&num(s.w)==null){s.done=false;return toast("מלא משקל קודם")}
+      markStart();
       const nx=st.sets[i+1]; if(nx&&!nx.done&&weighted(st.id)&&nx.w==null) nx.w=s.w;
       if(cyc&&cyc.slot===t.dataset.done){ if(cyc.phase==="work") nextPhase(); }
       else if(sl.rest) startTimer(sl.rest,"rest",{name:exName(t.dataset.done),info:i+1<st.sets.length?`הבא: סט ${i+2}/${st.sets.length}${setTarget(t.dataset.done,i+1)?" · "+setTarget(t.dataset.done,i+1):""}`:"לתרגיל הבא"}); keepAwake(); askNotify(); }
@@ -200,7 +207,7 @@ function fitInput(el){ const n=String(el.value).length; el.style.fontSize=n>=6?"
 function refreshInput(slot,i,f,v){ const el=document.querySelector(`input[data-slot="${slot}"][data-i="${i}"][data-f="${f}"]`); if(el){ el.value=v??""; fitInput(el); } }
 document.addEventListener("input",e=>{ if(e.target.matches&&e.target.matches(".stp input")) fitInput(e.target); });
 document.addEventListener("click",e=>{ const b=e.target.closest&&e.target.closest(".rest-btn"); if(b&&draft){ if(cyc&&cyc.slot===b.dataset.start) return; startCycle(b.dataset.start); keepAwake(); askNotify(); } });
-function hasProgress(){ return draft && Object.values(draft.ex).some(st=>st.sets.some(s=>s.done)); }
+function hasProgress(){ return draft && (!!draft.activeAt || Object.values(draft.ex).some(st=>st.sets.some(s=>s.done))); }
 
 /* ---------- sheets ---------- */
 function openSheet(html){ $("sheet").innerHTML=html; $("sheet").hidden=false; $("sheet-bg").hidden=false; }
@@ -224,6 +231,9 @@ function finishSheet(){
   const lastBw=live().find(s=>typeof s.bodyWeight==="number");
   const bw=draft.bw, ph=lastBw?fmtW(lastBw.bodyWeight):"";
   openSheet(`<h3>${draft.editingId?"עדכון אימון":"סיום אימון"}</h3>
+   ${(()=>{ if(draft.editingId){ const o=sessions[draft.editingId]; return o&&o.durationMin?`<p class="note">משך האימון: <b class="num">${fmtDur(o.durationMin)}</b></p>`:""; }
+       if(!draft.activeAt) return ""; const m=durMin(draft.activeAt);
+       return m>240?`<div class="missing">עברו ${fmtDur(m)} מתחילת האימון. נראה שהאימון לא נסגר בזמן, ולכן המשך לא יישמר.</div>`:`<p class="note">משך האימון: <b class="num">${fmtDur(m)}</b></p>`; })()}
    ${miss.length?`<div class="missing"><b>חסרים סטים:</b><ul>${miss.map(m=>`<li>${esc(m)}</li>`).join("")}</ul></div>`:`<p class="note">כל הסטים הושלמו.</p>`}
    <div class="field">שקילה בסוף האימון (ק״ג)
      <div class="stp"><button type="button" id="bw-dec">−</button><label><input id="bw-in" inputmode="decimal" value="${esc(fmtW(bw))}" placeholder="${esc(ph)}" aria-label="משקל גוף"><small>ק״ג</small></label><button type="button" id="bw-inc">+</button></div>
@@ -241,7 +251,11 @@ function saveSession(bw){
   if(!entries.length){ closeSheet(); return toast("סמן ✓ לפחות על סט אחד"); }
   if(bw!=null&&(bw<30||bw>200)) return toast("משקל הגוף לא נראה תקין");
   const id=draft.editingId||uid();
-  sessions[id]={id,date:draft.date||todayISO(),workout:w.id,workoutName:w.name,variant:draft.variant,entries,bodyWeight:bw,updatedAt:Date.now(),deleted:false};
+  const prev=draft.editingId?sessions[draft.editingId]:null, now=Date.now();
+  let dur={};
+  if(prev){ if(prev.durationMin!=null) dur={startedAt:prev.startedAt,finishedAt:prev.finishedAt,durationMin:prev.durationMin}; }
+  else if(draft.activeAt&&durMin(draft.activeAt,now)<=240) dur={startedAt:draft.activeAt,finishedAt:now,durationMin:durMin(draft.activeAt,now)};
+  sessions[id]={id,date:draft.date||todayISO(),workout:w.id,workoutName:w.name,variant:draft.variant,entries,bodyWeight:bw,...dur,updatedAt:now,deleted:false};
   dirty.add(id); persist();
   const was=!!draft.editingId;
   draft=newDraft(nextWorkoutId(),settings.variant); saveDraft();
@@ -254,6 +268,7 @@ const workSec=()=>settings.work||35;
 const exName=slot=>{ const st=draft&&draft.ex[slot]; return st?((EX[st.id]||{}).n||""):""; };
 function startCycle(slot){
   const st=draft.ex[slot], sl=W(draft.workout).slots.find(x=>x.slot===slot); if(!st||!sl) return;
+  markStart();
   let i=st.sets.findIndex(x=>!x.done); if(i<0) i=st.sets.length;
   cyc={slot,set:i,n:Math.max(st.sets.length,i+1),phase:"work",rest:sl.rest||90};
   startTimer(workSec(),"work"); scrollToActive();
@@ -390,7 +405,7 @@ function renderHistory(){
     list.slice(0,80).forEach(s=>{ const [y,m]=String(s.date).split("-"); const mk=y+m;
       if(mk!==lastM){ h+=`<h4 class="month">${MONTHS[+m-1]} ${y}</h4>`; lastM=mk; }
       const n=(s.entries||[]).reduce((k,e)=>k+(e.sets||[]).length,0);
-      h+=`<details class="sess"><summary><span class="d num">${fmtDate(s.date).replace(/\.\d+$/,"")}</span><span class="kdot ${wkind(s.workout||"push")}"></span><span class="w">${esc(W(s.workout).name)}${s.variant==="home"?` <span class="badge">בית</span>`:""}</span><span class="p num">${n} סטים${typeof s.bodyWeight==="number"?" · "+fmtW(s.bodyWeight)+" ק״ג":""}</span></summary>
+      h+=`<details class="sess"><summary><span class="d num">${fmtDate(s.date).replace(/\.\d+$/,"")}</span><span class="kdot ${wkind(s.workout||"push")}"></span><span class="w">${esc(W(s.workout).name)}${s.variant==="home"?` <span class="badge">בית</span>`:""}</span><span class="p num">${n} סטים${s.durationMin?" · "+fmtDur(s.durationMin):""}${typeof s.bodyWeight==="number"?" · "+fmtW(s.bodyWeight)+" ק״ג":""}</span></summary>
       <div class="body">${(s.entries||[]).map(e=>`<div class="line"><span>${esc((EX[e.id]||{n:e.name||e.id}).n)}</span><span class="log">${esc(setsLog(e.sets,e.id))}</span></div>`).join("")}
       <div class="actions" data-id="${esc(s.id)}"><button type="button" class="link" data-edit="${esc(s.id)}">ערוך</button><button type="button" class="link danger" data-del="${esc(s.id)}">מחק</button></div></div></details>`; });
     h+=`</div>`; }
